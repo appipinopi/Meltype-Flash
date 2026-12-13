@@ -168,9 +168,8 @@ impl KanjiDictionary {
             // Look up the trailing particle/auxiliary in the dictionary to seed the
             // Viterbi lattice with a realistic right-context connection ID.
             const TRAILING_TOKENS: &[&str] = &[
-                "から", "まで", "より", "ので", "のに", "ては", "では", "には", "とは", "は",
-                "が", "を", "に", "で", "と", "も", "へ", "の", "や", "て", "た", "だ", "か",
-                "な", "ば",
+                "から", "まで", "より", "ので", "のに", "ては", "では", "には", "とは", "は", "が",
+                "を", "に", "で", "と", "も", "へ", "の", "や", "て", "た", "だ", "か", "な", "ば",
             ];
             TRAILING_TOKENS
                 .iter()
@@ -255,7 +254,10 @@ impl KanjiDictionary {
             }
             // 未登録の文字・英数字・絵文字を落とさず、既知語の前後へ残す。
             let ch_str = &reading[boundaries[start]..boundaries[start + 1]];
-            let resets_conn = matches!(ch_str, "。" | "、" | "．" | "，" | "！" | "？" | "（" | "「");
+            let resets_conn = matches!(
+                ch_str,
+                "。" | "、" | "．" | "，" | "！" | "？" | "（" | "「"
+            );
             for path in previous {
                 insert(
                     &mut paths[start + 1],
@@ -327,9 +329,8 @@ impl KanjiDictionary {
             0
         } else {
             const TRAILING_TOKENS: &[&str] = &[
-                "から", "まで", "より", "ので", "のに", "ては", "では", "には", "とは", "は",
-                "が", "を", "に", "で", "と", "も", "へ", "の", "や", "て", "た", "だ", "か",
-                "な", "ば",
+                "から", "まで", "より", "ので", "のに", "ては", "では", "には", "とは", "は", "が",
+                "を", "に", "で", "と", "も", "へ", "の", "や", "て", "た", "だ", "か", "な", "ば",
             ];
             TRAILING_TOKENS
                 .iter()
@@ -364,9 +365,7 @@ impl KanjiDictionary {
                             .filter(|&idx| self.text(idx, 8) == "人")
                             .min_by_key(|&idx| {
                                 let at = self.records + idx * 24;
-                                i32::from_le_bytes(
-                                    self.bytes[at + 20..at + 24].try_into().unwrap(),
-                                )
+                                i32::from_le_bytes(self.bytes[at + 20..at + 24].try_into().unwrap())
                             })
                             .map(|idx| self.u16(self.records + idx * 24 + 18))
                             .unwrap_or(0)
@@ -423,8 +422,10 @@ impl KanjiDictionary {
                 }
             }
             let ch_str = &reading[boundaries[start]..boundaries[start + 1]];
-            let resets_conn =
-                matches!(ch_str, "。" | "、" | "．" | "，" | "！" | "？" | "（" | "「");
+            let resets_conn = matches!(
+                ch_str,
+                "。" | "、" | "．" | "，" | "！" | "？" | "（" | "「"
+            );
             for path in previous {
                 insert(
                     &mut paths[start + 1],
@@ -445,7 +446,10 @@ impl KanjiDictionary {
         final_paths.sort_by_key(|p| p.cost + self.connection(p.right, 0));
         let mut candidates = Vec::new();
         for path in final_paths {
-            if !candidates.iter().any(|c: &ScoredCandidate| c.text == path.text) {
+            if !candidates
+                .iter()
+                .any(|c: &ScoredCandidate| c.text == path.text)
+            {
                 let eos_cost = self.connection(path.right, 0);
                 candidates.push(ScoredCandidate {
                     text: path.text,

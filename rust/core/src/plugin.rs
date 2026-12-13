@@ -211,9 +211,7 @@ fn kana_reading(reading: &str) -> bool {
 }
 
 fn clean_text(text: &str) -> bool {
-    !text.is_empty()
-        && text.chars().count() <= MAX_TEXT
-        && !text.chars().any(|c| c.is_control())
+    !text.is_empty() && text.chars().count() <= MAX_TEXT && !text.chars().any(|c| c.is_control())
 }
 
 fn valid_id(id: &str) -> bool {
@@ -224,7 +222,8 @@ fn valid_id(id: &str) -> bool {
     id.chars().count() >= 2
         && id.chars().count() <= 64
         && (first.is_ascii_lowercase() || first.is_ascii_digit())
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
+        && chars
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
 }
 
 /// JSON 1 つを読み取ります。壊れているときは理由を返します。
@@ -433,7 +432,9 @@ pub fn load_directory(directory: &std::path::Path, disabled: &BTreeSet<String>) 
             continue;
         }
         let Ok(json) = std::fs::read_to_string(&file) else {
-            loaded.errors.push(format!("読めません: {}", file.display()));
+            loaded
+                .errors
+                .push(format!("読めません: {}", file.display()));
             continue;
         };
         match parse(&json) {
@@ -482,7 +483,10 @@ mod tests {
         assert_eq!(registry.emoji("かおもじ"), ["🙂"]);
         assert_eq!(registry.snippets("おつ"), ["お疲れさまです。"]);
         assert!(registry.snippets("お").is_empty(), "1 文字では出さない");
-        assert_eq!(registry.context("あけい", "空の色").as_deref(), Some("朱い"));
+        assert_eq!(
+            registry.context("あけい", "空の色").as_deref(),
+            Some("朱い")
+        );
         assert_eq!(registry.context("あけ", "空"), None);
     }
 
@@ -503,7 +507,13 @@ mod tests {
     #[test]
     fn disabled_plugin_is_skipped() {
         let mut registry = Registry::default();
-        add_json(&mut registry, &EXAMPLE.replace("example.kaomoji", "example.off").replace("\"apiVersion\"", "\"enabled\": false, \"apiVersion\"")).unwrap();
+        add_json(
+            &mut registry,
+            &EXAMPLE
+                .replace("example.kaomoji", "example.off")
+                .replace("\"apiVersion\"", "\"enabled\": false, \"apiVersion\""),
+        )
+        .unwrap();
         assert!(registry.is_empty());
     }
 }
