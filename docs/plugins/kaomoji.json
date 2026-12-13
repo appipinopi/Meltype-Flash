@@ -1,0 +1,19 @@
+{
+  "id": "sample.kaomoji",
+  "name": "かおもじ",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Meltype の見本",
+  "license": "CC0-1.0",
+  "description": "かおもじのよみから候補を出す見本です。",
+  "contributions": {
+    "candidates": {
+      "やったー": ["ヽ(´▽`)/"],
+      "ありがとう": ["m(_ _)m"],
+      "ずーん": ["(´・ω・`)"]
+    },
+    "contexts": [
+      { "reading": "あか", "candidate": "朱", "context": ["色", "夕日"] }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "sample.command-snippets",
+  "name": "よく使う一文",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Meltype の見本",
+  "license": "CC0-1.0",
+  "description": "打ちかけの読みから、よく使う一文を予測変換に出す見本です。",
+  "contributions": {
+    "snippets": [
+      { "reading": "おせわになっております", "text": "お世話になっております。" },
+      { "reading": "かくにんください", "text": "ご確認ください。" },
+      { "reading": "しょうしょうおまちください", "text": "少々お待ちください。" }
+    ]
+  }
+}

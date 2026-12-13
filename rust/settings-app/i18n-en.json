@@ -23,6 +23,18 @@
     "13. 打鍵数": "13. Keystrokes"
   },
   "fields": {
+    "PluginsEnabled": {
+      "label": "Use plugins",
+      "description": "Load plugins (JSON expansion packs) from the plugins folder of the profile and add their candidates, emoji, snippets, and context rules. Plugins cannot run code. Off by default; takes effect the next time Meltype starts."
+    },
+    "PluginDirectory": {
+      "label": "Plugin folder",
+      "description": "Empty uses the plugins folder of the profile. Set this to use plugins from another folder."
+    },
+    "PluginDisabled": {
+      "label": "Plugins to skip",
+      "description": "Ids of plugins kept in the folder but not used, separated by commas (example.kaomoji, sample.weather)."
+    },
     "Enabled": {
       "label": "Enable Meltype",
       "description": "Turn the IME and keyboard input on or off."

@@ -186,3 +186,76 @@ fn trailing_capital_keeps_an_established_japanese_reading_while_typing() {
     }
     assert_eq!(session.commit().commits[0].text, "たんいGithubで");
 }
+
+/// v1.1.30 の報告: 「入れ方」と打つと「いれ方」になり、「あか」の候補に「赤」が出ない。
+/// 2〜3 かなのよく使う語は、辞書の候補で漢字に変換できる (candidates.txt の「短い読みの強化」)。
+#[test]
+fn reported_short_readings_convert_to_their_common_kanji() {
+    let dictionary = meltype_core::dictionary::Dictionary::bundled();
+    let mut failures = Vec::new();
+    for (reading, expected) in [
+        ("いれかた", "入れ方"),
+        ("あか", "赤"),
+        ("かき", "柿"),
+        ("むら", "村"),
+        ("うめ", "梅"),
+        ("いれ", "入れ"),
+    ] {
+        let actual = dictionary.convert(reading);
+        if actual != expected {
+            failures.push(format!("{reading}: {actual:?} != {expected:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// 短い読みでは、かなより先に漢字の候補を出す (Space 1 回で「赤」になる)。
+#[test]
+fn reported_short_readings_offer_kanji_before_kana() {
+    let dictionary = meltype_core::dictionary::Dictionary::bundled();
+    let mut failures = Vec::new();
+    for (reading, expected) in [
+        ("あか", "赤"),
+        ("かき", "柿"),
+        ("むら", "村"),
+        ("うめ", "梅"),
+        ("いれ", "入れ"),
+    ] {
+        let candidates = dictionary.candidates(reading, "Asia/Tokyo");
+        if candidates.first().map(String::as_str) != Some(expected) {
+            failures.push(format!("{reading}: {candidates:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// v1.1.30 の報告: 1 回目の Space で漢字が出る。
+/// ホスト (Windows TSF・macOS・Linux) が辞書の候補を渡す経路を、そのまま通す。
+#[test]
+fn reported_short_readings_show_kanji_on_the_first_space() {
+    let mut failures = Vec::new();
+    for (keys, expected) in [
+        ("aka", "赤"),
+        ("irekata", "入れ方"),
+        ("mura", "村"),
+        ("ume", "梅"),
+        ("kaki", "柿"),
+    ] {
+        let mut session = Session::default();
+        for c in keys.chars() {
+            session.key(0, c as i32, 0);
+        }
+        let reading = session.reading();
+        let candidates = session.prepare_dictionary_candidates(reading.clone())();
+        let clause = meltype_core::session::Clause::new(reading, candidates);
+        if !session.begin_key_clauses(vec![clause], true) {
+            failures.push(format!("{keys}: 変換を始められない"));
+            continue;
+        }
+        let text = session.result(true).view.map(|view| view.text).unwrap_or_default();
+        if text != expected {
+            failures.push(format!("{keys}: {text:?} != {expected:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

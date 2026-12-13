@@ -439,6 +439,17 @@ impl Dictionary {
             })
             .cloned()
             .collect();
+        // プラグインの候補は、同梱の辞書より先に並べる (利用者が自分で入れたもの)。
+        let plugin_words = crate::plugin::candidates(reading);
+        if !plugin_words.is_empty() {
+            let mut merged = plugin_words;
+            for value in values {
+                if !merged.contains(&value) {
+                    merged.push(value);
+                }
+            }
+            values = merged;
+        }
         let converted = self.convert(reading);
         if converted != reading && !values.contains(&converted) {
             values.insert(0, converted);
@@ -509,10 +520,17 @@ impl Dictionary {
     }
 
     pub fn emoji(&self, reading: &str) -> Vec<String> {
-        self.emoji
+        let mut words: Vec<String> = self
+            .emoji
             .get(reading)
             .map(|words| words.iter().rev().cloned().collect())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        for value in crate::plugin::emoji(reading) {
+            if !words.contains(&value) {
+                words.push(value);
+            }
+        }
+        words
     }
 
     /// Deterministic reverse lookup for selection reconversion. Ambiguous
