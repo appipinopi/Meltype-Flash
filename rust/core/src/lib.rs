@@ -29,6 +29,7 @@ pub mod math_candidates;
 pub mod mozc;
 pub mod number_candidates;
 mod phrase_spacing;
+pub mod plugin;
 pub mod plausible;
 pub mod portable_mozc;
 pub mod prefix_learning;

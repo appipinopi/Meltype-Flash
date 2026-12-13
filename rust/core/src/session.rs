@@ -356,6 +356,8 @@ impl Session {
         let candidate_sources =
             crate::candidate_sources::Sources::load(&store.directory.join("dictionaries"))?;
         let settings = store.settings()?;
+        // プラグイン (変換の拡張パック) は、設定で有効にしたときだけ読む。
+        crate::plugin::configure(&settings, &store.directory.join("plugins"));
         let state = store.load()?;
         let (custom_romaji, storage_error) =
             match romaji::CustomTable::load(&store.directory.join("dictionaries")) {

@@ -320,5 +320,8 @@
   "ShowTsfModeIndicator": true,
   "KanaLayout": "Jis",
   "RomajiLayout": "Qwerty",
-  "ReadingLattice": false
+  "ReadingLattice": false,
+  "PluginsEnabled": false,
+  "PluginDirectory": "",
+  "PluginDisabled": ""
 }
