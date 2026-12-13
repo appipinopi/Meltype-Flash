@@ -51,10 +51,7 @@ fn plugin_candidates_are_used_before_the_bundled_dictionary() {
         .any(|word| word == "赤"));
     assert!(dictionary.emoji("かおもじ").iter().any(|word| word == "🙂"));
     assert_eq!(plugin::snippets("ありが"), ["ありがとうございます。"]);
-    assert_eq!(
-        plugin::context("あけい", "空の色").as_deref(),
-        Some("朱い")
-    );
+    assert_eq!(plugin::context("あけい", "空の色").as_deref(), Some("朱い"));
     // 別の読みには影響しない。
     assert!(plugin::candidates("かき").is_empty());
     plugin::install(plugin::Registry::default());
@@ -82,7 +79,8 @@ fn plugin_without_settings_changes_no_candidates() {
 #[test]
 fn a_broken_plugin_never_stops_the_others() {
     let _test = PLUGIN_TEST.lock().unwrap();
-    let directory = std::env::temp_dir().join(format!("meltype-plugin-test-{}", std::process::id()));
+    let directory =
+        std::env::temp_dir().join(format!("meltype-plugin-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(directory.join("good")).unwrap();
     std::fs::create_dir_all(directory.join("bad")).unwrap();

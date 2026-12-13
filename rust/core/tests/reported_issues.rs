@@ -252,7 +252,11 @@ fn reported_short_readings_show_kanji_on_the_first_space() {
             failures.push(format!("{keys}: 変換を始められない"));
             continue;
         }
-        let text = session.result(true).view.map(|view| view.text).unwrap_or_default();
+        let text = session
+            .result(true)
+            .view
+            .map(|view| view.text)
+            .unwrap_or_default();
         if text != expected {
             failures.push(format!("{keys}: {text:?} != {expected:?}"));
         }
