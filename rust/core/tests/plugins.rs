@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 appipinopi
 //! プラグイン (変換の拡張パック) の試験。
+//! フォルダーを読む試験なので、ファイルを読む機能 (filesystem) があるビルドだけで動かします。
+#![cfg(feature = "filesystem")]
 use meltype_core::dictionary::Dictionary;
 use meltype_core::plugin;
 use std::sync::Mutex;
@@ -62,6 +64,7 @@ fn plugin_candidates_are_used_before_the_bundled_dictionary() {
 }
 
 /// 設定が無効のままなら、プラグインは何も変えない。
+#[cfg(feature = "filesystem")]
 #[test]
 fn plugin_without_settings_changes_no_candidates() {
     let _test = PLUGIN_TEST.lock().unwrap();
@@ -76,6 +79,7 @@ fn plugin_without_settings_changes_no_candidates() {
     assert_eq!(dictionary.candidates("あか", "Asia/Tokyo"), plain);
 }
 
+#[cfg(feature = "filesystem")]
 #[test]
 fn a_broken_plugin_never_stops_the_others() {
     let _test = PLUGIN_TEST.lock().unwrap();

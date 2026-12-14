@@ -23,7 +23,9 @@
 //!   }
 //! }
 //! ```
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::BTreeMap;
+#[cfg(feature = "filesystem")]
+use std::collections::{BTreeSet, HashSet};
 use std::sync::{OnceLock, RwLock};
 
 /// このビルドが読める形式の版。
