@@ -307,6 +307,9 @@ impl Settings {
             "JinenModelVariant",
             "KanakanjiModelVariant",
             "ShuntiModelVariant",
+            "GammaModelVariant",
+            "QwenModelVariant",
+            "ShionModelVariant",
         ]
         .contains(&name)
             && !value

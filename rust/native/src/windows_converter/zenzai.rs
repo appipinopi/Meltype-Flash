@@ -291,8 +291,8 @@ impl Zenzai {
             settings,
             meltype_core::ai_model::AiModel::selected(settings),
         );
-        let variant = spec.map(|m| m.id.clone()).unwrap_or_default();
-        let protocol = spec.map(|m| m.protocol.clone()).unwrap_or_default();
+        let variant = spec.as_ref().map(|m| m.id.clone()).unwrap_or_default();
+        let protocol = spec.as_ref().map(|m| m.protocol.clone()).unwrap_or_default();
         let device = settings.text("ZenzaiDevice").trim().to_owned();
         if self.paths != paths || self.variant != variant || self.device != device {
             *self = Self {
@@ -300,7 +300,7 @@ impl Zenzai {
                 variant,
                 protocol,
                 device,
-                zenz_tokenizer: spec.is_some_and(|m| m.family == "Zenz"),
+                zenz_tokenizer: spec.as_ref().is_some_and(|m| m.family == "Zenz"),
                 ..Self::default()
             };
         }

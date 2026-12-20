@@ -1,70 +1,84 @@
 {
-  "id": "meltype.developer-terms",
-  "name": "開発ことば辞書",
-  "version": "1.0.0",
   "apiVersion": 1,
   "author": "Meltype-FLASH",
-  "license": "CC0-1.0",
-  "description": "開発でよく使う言葉を辞書として足し、プラグイン独自の設定の例を入れています。",
   "contributions": {
     "dictionaries": [
       {
-        "id": "dev-terms",
-        "name": "開発ことば",
+        "description": "開発でよく使うことばを、カタカナと英語表記で出します。",
         "entries": {
-          "ぷろぐらむ": [
-            "プログラム"
+          "いんたーねっと": [
+            "インターネット",
+            "internet"
           ],
           "かいはつ": [
-            "開発"
-          ],
-          "てすと": [
-            "テスト"
-          ],
-          "でぷろい": [
-            "デプロイ"
-          ],
-          "りぽじとり": [
-            "リポジトリ"
-          ],
-          "ぶらんち": [
-            "ブランチ"
+            "開発",
+            "development"
           ],
           "こみっと": [
-            "コミット"
-          ],
-          "ぷるりくえすと": [
-            "プルリクエスト"
-          ],
-          "いんたーねっと": [
-            "インターネット"
+            "コミット",
+            "commit"
           ],
           "さーばー": [
-            "サーバー"
+            "サーバー",
+            "server"
+          ],
+          "てすと": [
+            "テスト",
+            "test"
+          ],
+          "でぷろい": [
+            "デプロイ",
+            "deploy"
+          ],
+          "ぶらんち": [
+            "ブランチ",
+            "branch"
+          ],
+          "ぷるりくえすと": [
+            "プルリクエスト",
+            "pull request"
+          ],
+          "ぷろぐらむ": [
+            "プログラム",
+            "program"
+          ],
+          "りぽじとり": [
+            "リポジトリ",
+            "repository"
           ]
-        }
+        },
+        "id": "dev-terms",
+        "name": "開発ことば"
       }
     ],
     "settings": [
       {
-        "key": "meltype.developer-terms.include_english",
-        "type": "Boolean",
-        "label": "英語表記も候補に出す",
+        "category": "候補",
+        "default": true,
         "description": "このプラグインの辞書で、ことばの英語表記も候補に足します。",
-        "default": true
+        "key": "meltype.developer-terms.include-english",
+        "label": "英語表記も候補に出す",
+        "type": "Boolean"
       },
       {
-        "key": "meltype.developer-terms.style",
-        "type": "Choice",
-        "label": "表記の種類",
-        "description": "プラグインが使う表記の好みを保存します。",
-        "default": "標準",
+        "category": "候補",
         "choices": [
           "標準",
           "短い",
           "かたかな"
-        ]
+        ],
+        "default": "標準",
+        "description": "プラグインが使う表記の好みを保存します。",
+        "key": "meltype.developer-terms.style",
+        "label": "表記の種類",
+        "type": "Choice"
       }
     ]
-  }
+  },
+  "description": "開発でよく使う言葉を辞書として足し、プラグイン独自の設定の例を入れています。",
+  "homepage": "https://github.com/appipinopi/Meltype-Flash/blob/rust/docs/PLUGINS.md",
+  "id": "meltype.developer-terms",
+  "license": "CC0-1.0",
+  "name": "開発ことば辞書",
+  "version": "1.0.0"
 }

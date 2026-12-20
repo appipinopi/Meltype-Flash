@@ -82,6 +82,8 @@ struct RawManifest {
     #[serde(default)]
     license: String,
     #[serde(default)]
+    homepage: String,
+    #[serde(default)]
     api_version: Option<u32>,
     #[serde(default = "default_true")]
     enabled: bool,
@@ -137,6 +139,8 @@ struct RawDictionary {
     #[serde(default)]
     name: String,
     #[serde(default)]
+    description: String,
+    #[serde(default)]
     entries: BTreeMap<String, Vec<String>>,
 }
 
@@ -151,10 +155,16 @@ struct RawSetting {
     label: String,
     #[serde(default)]
     description: String,
+    #[serde(default)]
+    category: String,
     #[serde(default, rename = "default")]
     default_value: Option<Value>,
     #[serde(default)]
     choices: Vec<String>,
+    #[serde(default)]
+    minimum: Option<i64>,
+    #[serde(default)]
+    maximum: Option<i64>,
 }
 
 /// プラグインが足す辞書 1 つ分。
@@ -163,7 +173,8 @@ struct RawSetting {
 pub struct DictionaryPack {
     pub id: String,
     pub name: String,
-    pub plugin: String,
+    pub description: String,
+    pub plugin_id: String,
     pub entries: BTreeMap<String, Vec<String>>,
 }
 
@@ -179,7 +190,8 @@ impl DictionaryPack {
 pub struct DictionarySummary {
     pub id: String,
     pub name: String,
-    pub plugin: String,
+    pub description: String,
+    pub plugin_id: String,
     pub entries: usize,
 }
 
@@ -194,17 +206,25 @@ pub struct SettingSpec {
     pub kind: String,
     pub label: String,
     pub description: String,
+    pub category: String,
     pub default: Value,
     pub choices: Vec<String>,
-    pub plugin: String,
+    pub minimum: Option<i64>,
+    pub maximum: Option<i64>,
+    pub plugin_id: String,
 }
 
 impl SettingSpec {
     pub fn validate(&self, value: &Value) -> Result<(), String> {
         let valid = match self.kind.as_str() {
             "Boolean" => value.is_boolean(),
-            "String" => value.is_string(),
-            "Integer" => value.is_i64(),
+            "String" => value.as_str().is_some_and(|text| {
+                text.chars().count() <= MAX_TEXT && !text.chars().any(char::is_control)
+            }),
+            "Integer" => value.as_i64().is_some_and(|number| {
+                self.minimum.is_none_or(|minimum| number >= minimum)
+                    && self.maximum.is_none_or(|maximum| number <= maximum)
+            }),
             "Choice" => value
                 .as_str()
                 .is_some_and(|text| self.choices.iter().any(|choice| choice == text)),
@@ -227,6 +247,7 @@ pub struct Plugin {
     pub description: String,
     pub author: String,
     pub license: String,
+    pub homepage: String,
     /// `plugin.json` の中で無効にされているか。
     pub enabled: bool,
     candidates: BTreeMap<String, Vec<String>>,
@@ -313,12 +334,15 @@ pub struct PluginInfo {
     pub description: String,
     pub author: String,
     pub license: String,
+    pub homepage: String,
     pub api_version: u32,
     /// 同梱なら `bundled`、追加ファイルならそのパス。
     pub source: String,
     pub bundled: bool,
-    /// 実際に次回起動で使われるか (設定で外していないか)。
+    /// 全体の有効設定・manifest・個別設定をすべて満たして実際に使われるか。
     pub enabled: bool,
+    /// 全体の有効設定を除き、このプラグイン自体が選ばれているか。
+    pub selected: bool,
     /// `plugin.json` 自体に `"enabled": false` が書かれているか。
     pub manifest_enabled: bool,
     pub counts: Counts,
@@ -349,6 +373,7 @@ pub struct Loaded {
 #[derive(Debug, Clone, Default)]
 pub struct Registry {
     plugins: Vec<Plugin>,
+    values: serde_json::Map<String, Value>,
 }
 
 impl Registry {
@@ -373,6 +398,25 @@ impl Registry {
             {
                 return Err(format!("AIモデルの id が重複しています: {}", model.id));
             }
+            if crate::ai_catalog::models()
+                .iter()
+                .any(|known| known.directory == model.directory)
+                || self.plugins.iter().any(|other| {
+                    other.ai_models.iter().any(|m| m.directory == model.directory)
+                })
+            {
+                return Err(format!(
+                    "AIモデルの directory が重複しています: {}",
+                    model.directory
+                ));
+            }
+        }
+        for dictionary in &plugin.dictionaries {
+            if self.plugins.iter().any(|other| {
+                other.dictionaries.iter().any(|known| known.id == dictionary.id)
+            }) {
+                return Err(format!("辞書の id が重複しています: {}", dictionary.id));
+            }
         }
         for setting in &plugin.settings {
             if self
@@ -382,6 +426,11 @@ impl Registry {
             {
                 return Err(format!("設定の key が重複しています: {}", setting.key));
             }
+        }
+        for spec in &plugin.settings {
+            self.values
+                .entry(spec.key.clone())
+                .or_insert_with(|| spec.default.clone());
         }
         self.plugins.push(plugin);
         Ok(())
@@ -398,9 +447,44 @@ impl Registry {
         }
         for plugin in &self.plugins {
             for dictionary in &plugin.dictionaries {
-                for word in dictionary.entries.get(reading).into_iter().flatten() {
-                    if !out.contains(word) {
-                        out.push(word.clone());
+                let mut words: Vec<String> = dictionary
+                    .entries
+                    .get(reading)
+                    .into_iter()
+                    .flatten()
+                    .cloned()
+                    .collect();
+                // 辞書プラグイン向けの決まった設定名。ほかの設定は保存だけを行います。
+                let include_english = self
+                    .values
+                    .get(&format!("{}.include-english", plugin.id))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true);
+                if !include_english {
+                    words.retain(|word| {
+                        !word
+                            .chars()
+                            .all(|c| c.is_ascii_alphabetic() || c == ' ')
+                    });
+                }
+                match self
+                    .values
+                    .get(&format!("{}.style", plugin.id))
+                    .and_then(Value::as_str)
+                {
+                    Some("短い") => {
+                        words.sort_by_key(|word| word.chars().count());
+                    }
+                    Some("かたかな") => {
+                        words.sort_by_key(|word| {
+                            !word.chars().all(|c| ('ァ'..='ヶ').contains(&c) || c == 'ー')
+                        });
+                    }
+                    _ => {}
+                }
+                for word in words {
+                    if !out.contains(&word) {
+                        out.push(word);
                     }
                 }
             }
@@ -493,13 +577,13 @@ fn valid_id(id: &str) -> bool {
 }
 
 fn valid_token(value: &str, max: usize) -> bool {
-    !value.is_empty()
+    value.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
         && value.len() <= max
         && value
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
-        && value != "."
-        && value != ".."
+        && !value.contains("..")
+        && !value.ends_with('.')
 }
 
 fn validate_model(plugin_id: &str, model: &Model) -> Result<(), String> {
@@ -509,8 +593,8 @@ fn validate_model(plugin_id: &str, model: &Model) -> Result<(), String> {
             model.id
         ));
     }
-    if model.id.chars().next().is_some_and(|c| c.is_ascii_digit()) {
-        return Err(format!("AIモデルの id は英小文字で始めてください: {:?}", model.id));
+    if !model.id.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) {
+        return Err(format!("AIモデルの id は英字で始めてください: {:?}", model.id));
     }
     if !matches!(
         model.family.as_str(),
@@ -597,6 +681,21 @@ pub fn parse(json: &str) -> Result<Plugin, String> {
             raw.api_version
         ));
     }
+    for (label, value, max) in [
+        ("name", &raw.name, 128),
+        ("version", &raw.version, 64),
+        ("description", &raw.description, MAX_TEXT),
+        ("author", &raw.author, 128),
+        ("license", &raw.license, 128),
+        ("homepage", &raw.homepage, MAX_TEXT),
+    ] {
+        if !value.is_empty() && (!clean_text(value) || value.chars().count() > max) {
+            return Err(format!("{label} が長すぎるか、制御文字を含んでいます"));
+        }
+    }
+    if !raw.homepage.is_empty() && !raw.homepage.starts_with("https://") {
+        return Err("homepage は https:// で始まる URL にしてください".into());
+    }
     let mut plugin = Plugin {
         id: raw.id.clone(),
         name: if raw.name.is_empty() {
@@ -608,6 +707,7 @@ pub fn parse(json: &str) -> Result<Plugin, String> {
         description: raw.description.clone(),
         author: raw.author.clone(),
         license: raw.license.clone(),
+        homepage: raw.homepage.clone(),
         enabled: raw.enabled,
         ..Plugin::default()
     };
@@ -701,6 +801,10 @@ pub fn parse(json: &str) -> Result<Plugin, String> {
         if !clean_text(&name) || name.chars().count() > 128 {
             return Err(format!("辞書の名前が空か長すぎます: {name:?}"));
         }
+        let description = dictionary.description.trim().to_owned();
+        if !description.is_empty() && !clean_text(&description) {
+            return Err(format!("辞書の説明が長すぎます: {id:?}"));
+        }
         let mut entries = BTreeMap::new();
         for (reading, words) in &dictionary.entries {
             if !kana_reading(reading) {
@@ -724,7 +828,8 @@ pub fn parse(json: &str) -> Result<Plugin, String> {
         plugin.dictionaries.push(DictionaryPack {
             id,
             name,
-            plugin: plugin.id.clone(),
+            description,
+            plugin_id: plugin.id.clone(),
             entries,
         });
     }
@@ -735,6 +840,7 @@ pub fn parse(json: &str) -> Result<Plugin, String> {
         ));
     }
     let mut model_ids = HashSet::new();
+    let mut model_directories = HashSet::new();
     for model in &raw.contributions.ai_models {
         validate_model(&plugin.id, model)?;
         if crate::ai_catalog::models()
@@ -743,6 +849,16 @@ pub fn parse(json: &str) -> Result<Plugin, String> {
             || !model_ids.insert(model.id.clone())
         {
             return Err(format!("AIモデルの id が重複しています: {}", model.id));
+        }
+        if crate::ai_catalog::models()
+            .iter()
+            .any(|known| known.directory == model.directory)
+            || !model_directories.insert(model.directory.clone())
+        {
+            return Err(format!(
+                "AIモデルの directory が重複しています: {}",
+                model.directory
+            ));
         }
         total += 1;
         plugin.ai_models.push(model.clone());
@@ -756,7 +872,14 @@ pub fn parse(json: &str) -> Result<Plugin, String> {
     let prefix = format!("{}.", plugin.id);
     for setting in &raw.contributions.settings {
         let key = setting.key.trim();
-        if !key.starts_with(&prefix)
+        let suffix = key.strip_prefix(&prefix).unwrap_or("");
+        if suffix.is_empty()
+            || !suffix
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+            || suffix.ends_with('.')
+            || suffix.contains("..")
             || key.len() > 80
             || !key
                 .chars()
@@ -783,6 +906,14 @@ pub fn parse(json: &str) -> Result<Plugin, String> {
         };
         if !clean_text(&description) {
             return Err(format!("設定の説明が長すぎます: {key:?}"));
+        }
+        let category = if setting.category.trim().is_empty() {
+            "プラグイン".to_owned()
+        } else {
+            setting.category.trim().to_owned()
+        };
+        if !clean_text(&category) || category.chars().count() > 64 {
+            return Err(format!("設定の分類が空か長すぎます: {key:?}"));
         }
         let kind = match setting.kind.as_str() {
             "Boolean" => "Boolean",
@@ -817,14 +948,29 @@ pub fn parse(json: &str) -> Result<Plugin, String> {
             None if kind == "Integer" => serde_json::json!(0),
             None => Value::String(choices.first().cloned().unwrap_or_default()),
         };
+        if kind != "Integer" && (setting.minimum.is_some() || setting.maximum.is_some()) {
+            return Err(format!(
+                "設定の minimum・maximum は Integer のときだけ書けます: {key:?}"
+            ));
+        }
+        if setting
+            .minimum
+            .zip(setting.maximum)
+            .is_some_and(|(minimum, maximum)| minimum > maximum)
+        {
+            return Err(format!("設定の minimum が maximum より大きいです: {key:?}"));
+        }
         let spec = SettingSpec {
             key: key.to_owned(),
             kind: kind.to_owned(),
             label,
             description,
+            category,
             default,
             choices,
-            plugin: plugin.id.clone(),
+            minimum: setting.minimum,
+            maximum: setting.maximum,
+            plugin_id: plugin.id.clone(),
         };
         spec.validate(&spec.default)?;
         total += 1;
@@ -893,7 +1039,8 @@ pub fn dictionary_summaries() -> Vec<DictionarySummary> {
         .map(|pack| DictionarySummary {
             id: pack.id.clone(),
             name: pack.name.clone(),
-            plugin: pack.plugin.clone(),
+            description: pack.description.clone(),
+            plugin_id: pack.plugin_id.clone(),
             entries: pack.entries_count(),
         })
         .collect()
@@ -931,11 +1078,16 @@ fn disabled_ids(settings: &Settings) -> BTreeSet<String> {
 /// プラグイン 1 つを有効/無効にする。設定 `PluginDisabled` を更新します。
 /// 保存と読み直しはホストが行います。
 pub fn set_enabled(settings: &mut Settings, id: &str, enabled: bool) -> Result<(), String> {
+    if !valid_id(id) {
+        return Err(format!(
+            "プラグイン id は 2〜64 文字の小文字・数字・.・_・- で書いてください: {id:?}"
+        ));
+    }
     let mut ids: Vec<String> = settings
         .text("PluginDisabled")
         .split([',', '、', ' ', '\n', '\r'])
         .map(str::trim)
-        .filter(|id| !id.is_empty())
+        .filter(|id| valid_id(id))
         .map(str::to_owned)
         .collect();
     if enabled {
@@ -970,6 +1122,13 @@ pub fn configure(settings: &Settings, directory: &std::path::Path) -> Loaded {
         }
         if let Err(error) = loaded.registry.add(entry.plugin.clone()) {
             loaded.errors.push(error);
+        }
+    }
+    for spec in loaded.registry.setting_specs() {
+        if let Some(value) = settings.0.get(&spec.key) {
+            if spec.validate(value).is_ok() {
+                loaded.registry.values.insert(spec.key, value.clone());
+            }
         }
     }
     install(loaded.registry.clone());
@@ -1094,7 +1253,8 @@ pub fn discover(settings: &Settings, directory: &std::path::Path) -> Discovered 
         .entries
         .into_iter()
         .map(|entry| {
-            let enabled = entry.manifest_enabled && !disabled.contains(&entry.plugin.id);
+            let selected = entry.manifest_enabled && !disabled.contains(&entry.plugin.id);
+            let enabled = settings.boolean("PluginsEnabled") && selected;
             PluginInfo {
                 id: entry.plugin.id.clone(),
                 name: entry.plugin.name.clone(),
@@ -1102,10 +1262,12 @@ pub fn discover(settings: &Settings, directory: &std::path::Path) -> Discovered 
                 description: entry.plugin.description.clone(),
                 author: entry.plugin.author.clone(),
                 license: entry.plugin.license.clone(),
+                homepage: entry.plugin.homepage.clone(),
                 api_version: API_VERSION,
                 source: entry.source,
                 bundled: entry.bundled,
                 enabled,
+                selected,
                 manifest_enabled: entry.manifest_enabled,
                 counts: Counts::of(&entry.plugin),
                 dictionaries: entry
@@ -1115,7 +1277,8 @@ pub fn discover(settings: &Settings, directory: &std::path::Path) -> Discovered 
                     .map(|pack| DictionarySummary {
                         id: pack.id.clone(),
                         name: pack.name.clone(),
-                        plugin: pack.plugin.clone(),
+                        description: pack.description.clone(),
+                        plugin_id: pack.plugin_id.clone(),
                         entries: pack.entries_count(),
                     })
                     .collect(),
@@ -1132,7 +1295,8 @@ pub fn discover(settings: &Settings, directory: &std::path::Path) -> Discovered 
     }
 }
 
-/// フォルダーの中の `plugin.json` (または `名前.json`) を読み込みます。
+/// フォルダーの中の `plugin.json` (または `名前.json`) だけを読み込みます。
+/// 同梱プラグインは含みません。同梱も含める通常の読み込みは `configure` を使います。
 /// 読めないファイルは飛ばし、理由を `errors` に残します。
 #[cfg(feature = "filesystem")]
 pub fn load_directory(directory: &std::path::Path, disabled: &BTreeSet<String>) -> Loaded {
@@ -1277,6 +1441,9 @@ mod tests {
         };
         for body in [
             r#""settings": [{ "key": "Other.flag", "type": "Boolean", "label": "x" }]"#,
+            r#""settings": [{ "key": "example.bad.", "type": "Boolean", "label": "x" }]"#,
+            r#""settings": [{ "key": "example.bad..flag", "type": "Boolean", "label": "x" }]"#,
+            r#""settings": [{ "key": "example.bad.count", "type": "Integer", "label": "x", "minimum": 5, "maximum": 1 }]"#,
             r#""settings": [{ "key": "example.bad.flag", "type": "Unknown", "label": "x" }]"#,
             r#""settings": [{ "key": "example.bad.mode", "type": "Choice", "label": "x", "choices": ["a"], "default": "b" }]"#,
             r#""dictionaries": [{ "id": "Bad Id", "entries": { "あ": ["亜"] } }]"#,
@@ -1285,5 +1452,55 @@ mod tests {
         ] {
             assert!(parse(&base(body)).is_err(), "{body}");
         }
+    }
+
+    #[test]
+    fn set_enabled_rejects_ids_that_would_break_the_disabled_list() {
+        let mut settings = Settings::default();
+        assert!(set_enabled(&mut settings, "bad,id", false).is_err());
+        assert!(set_enabled(&mut settings, "Bad Id", false).is_err());
+        set_enabled(&mut settings, "example.kaomoji", false).unwrap();
+        assert_eq!(settings.text("PluginDisabled"), "example.kaomoji");
+        set_enabled(&mut settings, "example.kaomoji", true).unwrap();
+        assert_eq!(settings.text("PluginDisabled"), "");
+    }
+
+    #[test]
+    fn dictionary_settings_filter_and_order_candidates() {
+        let plugin = parse(
+            r#"{"id":"example.words","name":"Words","contributions":{
+                "dictionaries":[{"id":"words","name":"Words","entries":{"でぷろい":["デプロイ","deploy"]}}],
+                "settings":[
+                    {"key":"example.words.include-english","type":"Boolean","label":"English","default":true},
+                    {"key":"example.words.style","type":"Choice","label":"Style","default":"標準","choices":["標準","短い","かたかな"]}
+                ]}}"#,
+        )
+        .unwrap();
+        let mut registry = Registry::default();
+        registry.add(plugin).unwrap();
+        assert_eq!(registry.candidates("でぷろい"), ["デプロイ", "deploy"]);
+        registry.values.insert(
+            "example.words.include-english".into(),
+            Value::Bool(false),
+        );
+        assert_eq!(registry.candidates("でぷろい"), ["デプロイ"]);
+    }
+
+    #[cfg(feature = "filesystem")]
+    #[test]
+    fn discover_separates_selected_from_effective_enabled() {
+        let directory = std::env::temp_dir().join("meltype-plugin-discover-none");
+        let discovered = discover(&Settings::default(), &directory);
+        assert!(!discovered.plugins_enabled);
+        assert!(discovered.plugins.iter().any(|plugin| {
+            plugin.id == "meltype.kaomoji" && plugin.selected && !plugin.enabled
+        }));
+
+        let mut settings = Settings::default();
+        settings.set("PluginsEnabled", serde_json::json!(true)).unwrap();
+        let discovered = discover(&settings, &directory);
+        assert!(discovered.plugins.iter().any(|plugin| {
+            plugin.id == "meltype.kaomoji" && plugin.selected && plugin.enabled
+        }));
     }
 }

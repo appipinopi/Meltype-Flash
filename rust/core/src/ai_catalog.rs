@@ -39,21 +39,24 @@ pub fn models() -> &'static [Model] {
 pub fn find(id: &str) -> Option<&'static Model> {
     models().iter().find(|m| m.id == id)
 }
-/// 同梱のモデルに、有効なプラグインが足した AI モデルを加えた一覧。
+/// 同梱のモデルに、有効なプラグインが足した利用可能な AI モデルを加えた一覧。
+/// `available: false` のプラグインモデルは一覧表示だけに使い、選択・導入はできません。
 pub fn all_models() -> Vec<Model> {
     let mut all = models().to_vec();
-    for model in crate::plugin::models() {
+    for model in crate::plugin::models().into_iter().filter(|m| m.available) {
         if !all.iter().any(|known| known.id == model.id) {
             all.push(model);
         }
     }
     all
 }
-/// 同梱とプラグインのどちらからでもモデルを探します。
+/// 同梱と、利用可能なプラグインモデルのどちらからでもモデルを探します。
 pub fn find_any(id: &str) -> Option<Model> {
-    find(id)
-        .cloned()
-        .or_else(|| crate::plugin::models().into_iter().find(|m| m.id == id))
+    find(id).cloned().or_else(|| {
+        crate::plugin::models()
+            .into_iter()
+            .find(|m| m.available && m.id == id)
+    })
 }
 pub fn key(family: AiModel) -> &'static str {
     match family {

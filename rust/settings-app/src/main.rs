@@ -16,6 +16,7 @@ mod i18n;
 mod lifecycle;
 mod markdown;
 mod metadata;
+mod plugins;
 #[cfg(windows)]
 mod now_playing;
 #[cfg(windows)]
@@ -171,6 +172,7 @@ struct App {
     test_raw: String,
     test_session: Session,
     result: Value,
+    plugins: plugins::PluginPanel,
     complex: BTreeEditor,
     show_all: bool,
     #[cfg(target_os = "linux")]
@@ -260,6 +262,7 @@ impl App {
             .map(ToString::to_string)
             .unwrap_or(shortcut_warnings);
         let settings = loaded.unwrap_or_default();
+        meltype_core::plugin::configure(&settings, &store.directory.join("plugins"));
         crate::i18n::set(settings.text("UiLanguage"));
         // The input test must not write learning or settings to disk.
         let mut test_session = Session::default();
@@ -323,6 +326,7 @@ impl App {
             test_raw: String::new(),
             test_session,
             result: Value::Null,
+            plugins: plugins::PluginPanel::default(),
             complex: BTreeEditor::default(),
             show_all: false,
             #[cfg(target_os = "linux")]
@@ -369,6 +373,13 @@ impl App {
                             }
                         }
                     }
+                    if name.starts_with("Plugin") || operation.starts_with("profile_") {
+                        self.plugins.mark_dirty();
+                        meltype_core::plugin::configure(
+                            &self.settings,
+                            &self.store.directory.join("plugins"),
+                        );
+                    }
                     self.test_session.settings = self.settings.clone();
                 }
                 Err(error) => self.status = error,
@@ -403,6 +414,8 @@ impl App {
             }
         }
         if self.settings.0 == self.opened.0 {
+            meltype_core::plugin::configure(&self.settings, &self.store.directory.join("plugins"));
+            self.plugins.mark_dirty();
             return self.sync_platform_updates();
         }
         match control::execute(
@@ -411,6 +424,11 @@ impl App {
         ) {
             Ok(_) => {
                 self.opened = self.settings.clone();
+                meltype_core::plugin::configure(
+                    &self.settings,
+                    &self.store.directory.join("plugins"),
+                );
+                self.plugins.mark_dirty();
                 self.sync_platform_updates()
             }
             Err(error) => {
@@ -476,6 +494,11 @@ impl App {
                 Ok(settings) => {
                     self.opened = settings.clone();
                     self.settings = settings.clone();
+                    meltype_core::plugin::configure(
+                        &settings,
+                        &self.store.directory.join("plugins"),
+                    );
+                    self.plugins.mark_dirty();
                     self.test_session.settings = settings;
                     self.complex.0.clear();
                 }
@@ -977,6 +1000,13 @@ impl App {
             fields.push(("keycount-discord".into(), Value::Null, "8. 表示".into()));
             fields.push(("keycount".into(), Value::Null, "13. 打鍵数".into()));
         }
+        if self.filter.is_empty()
+            || ["プラグイン", "plugin", "辞書", "aiモデル"]
+                .iter()
+                .any(|word| self.filter.to_lowercase().contains(word))
+        {
+            fields.push(("plugins".into(), Value::Null, "1. 全般".into()));
+        }
         // 本家と同じ数字の順に並べる。文字列の順だと 10. アプリ が 2. 入力モード より前になる。
         fields.sort_by(|a, b| category_order(&a.2).cmp(&category_order(&b.2)));
         let mut categories: Vec<String> = Vec::new();
@@ -1055,6 +1085,16 @@ impl App {
                     let group_response = frame.show(ui, |ui| {
                         ui.set_min_width(ui.available_width());
                         for (key, value, _) in group_fields {
+                            if key == "plugins" {
+                                let directory = self.store.directory.join("plugins");
+                                if let Some(status) =
+                                    self.plugins.show(ui, &mut self.settings, &directory)
+                                {
+                                    self.status = status;
+                                    self.test_session.settings = self.settings.clone();
+                                }
+                                continue;
+                            }
                             if key == "keycount-discord" {
                                 let mut count = meltype_core::keycount::load(&self.store.directory);
                                 let mut changed = false;
@@ -1307,6 +1347,8 @@ impl App {
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     fn ai_settings(&mut self, ui: &mut egui::Ui) {
         use meltype_core::{ai_catalog, ai_model::AiModel};
+        let directory = self.store.directory.join("plugins");
+        self.plugins.refresh_if_needed(&self.settings, &directory);
         let mut selected = AiModel::selected(&self.settings);
         let previous = selected;
         ui.add_enabled_ui(!self.ai_setup.locked(), |ui| {
@@ -1336,7 +1378,7 @@ impl App {
                 egui::ComboBox::from_id_salt("ai-variant")
                     .selected_text(&spec.label)
                     .show_ui(ui, |ui| {
-                        for m in ai_catalog::models()
+                        for m in ai_catalog::all_models()
                             .iter()
                             .filter(|m| m.family == selected.value())
                         {
@@ -1352,7 +1394,7 @@ impl App {
             selected.select(&mut self.settings, false);
         }
         let spec = ai_catalog::selected(&self.settings, selected).unwrap();
-        let ready = self.ai_setup.status(&self.store.directory, spec);
+        let ready = self.ai_setup.status(&self.store.directory, &spec);
         ui.label(format!(
             "モデルデータ {:.1} MB",
             spec.files.iter().map(|f| f.size).sum::<u64>() as f64 / 1_000_000.
@@ -1376,7 +1418,7 @@ impl App {
             )
             .clicked()
         {
-            self.ai_setup.request_model(spec);
+            self.ai_setup.request_model(&spec);
         }
         if self.ai_setup.busy() {
             ui.spinner();
@@ -1795,6 +1837,11 @@ impl App {
                     self.opened = settings.clone();
                     self.settings = settings.clone();
                     self.test_session.reset();
+                    meltype_core::plugin::configure(
+                        &settings,
+                        &self.store.directory.join("plugins"),
+                    );
+                    self.plugins.mark_dirty();
                     self.test_session.settings = settings;
                     self.complex.0.clear();
                     self.restore_path = None;

@@ -51,8 +51,14 @@ pub fn execute(store: &Store, r: &Value) -> io::Result<Value> {
             )?)
         }
         "settings_get" => Ok(serde_json::to_value(store.settings()?)?),
-        "settings_schema" => Ok(crate::settings_schema::schema()),
+        "settings_schema" => {
+            let settings = store.settings()?;
+            crate::plugin::configure(&settings, &store.directory.join("plugins"));
+            Ok(crate::settings_schema::schema())
+        }
         "settings_schema_export" => {
+            let settings = store.settings()?;
+            crate::plugin::configure(&settings, &store.directory.join("plugins"));
             store.change_settings(|s| {
                 atomic_write(
                     &store.directory.join("config.schema.json"),
@@ -74,10 +80,23 @@ pub fn execute(store: &Store, r: &Value) -> io::Result<Value> {
             };
             let opened = parse("opened")?;
             let edited = parse("edited")?;
+            // 編集後のプラグイン設定も検証できるよう、保存前に編集後の状態で読み込む。
+            crate::plugin::configure(&edited, &store.directory.join("plugins"));
+            for spec in crate::plugin::setting_specs() {
+                if let Some(value) = edited.0.get(&spec.key) {
+                    if let Err(error) = spec.validate(value) {
+                        let current = store.settings()?;
+                        crate::plugin::configure(&current, &store.directory.join("plugins"));
+                        return Err(io::Error::other(error));
+                    }
+                }
+            }
             store.change_settings(|current| {
                 *current = crate::settings::Settings::merge_edits(&opened, &edited, current);
                 Ok(())
             })?;
+            let settings = store.settings()?;
+            crate::plugin::configure(&settings, &store.directory.join("plugins"));
             Ok(json!({"saved":true}))
         }
         "settings_set" => {
@@ -86,7 +105,11 @@ pub fn execute(store: &Store, r: &Value) -> io::Result<Value> {
                 .get("value")
                 .ok_or_else(|| io::Error::other("missing value"))?
                 .clone();
+            let current = store.settings()?;
+            crate::plugin::configure(&current, &store.directory.join("plugins"));
             store.change_settings(|s| s.set(name, value))?;
+            let settings = store.settings()?;
+            crate::plugin::configure(&settings, &store.directory.join("plugins"));
             Ok(json!({"saved":true}))
         }
         "plugins_list" => {
@@ -134,6 +157,8 @@ pub fn execute(store: &Store, r: &Value) -> io::Result<Value> {
                 "profile_switch" => s.switch_profile(name),
                 _ => s.remove_profile(name),
             })?;
+            let settings = store.settings()?;
+            crate::plugin::configure(&settings, &store.directory.join("plugins"));
             Ok(json!({"saved":true}))
         }
         "dictionary_list" => Ok(serde_json::to_value(
