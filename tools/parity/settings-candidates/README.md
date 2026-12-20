@@ -42,3 +42,11 @@ cargo test -p meltype-core --test upstream_settings_apps
 再固定は `freeze.py <全比較成功の証跡フォルダー> --baseline 6310c44b728d5ad88284853f9ef37ea224993b18 --output rust/core/tests/data/upstream-settings-candidates.json`。採取ホストのビルドではCoreProjectをその基準の未変更Coreに指定する。追加のexhaustive-batchとexpanded-regressionsは、それぞれJSON内に記録された従来の基準を維持する。この更新で全設定直積の検証を再開したわけではない。
 
 `both-input-formal-composition` は `InputStyle=Both` の設定確認に絞り、`konnichiwa` の共通入力で比較する。後から追加された `byi` ローマ字拡張を含む入力を旧C# 1.3.0の固定期待値と比較しないための更新で、ケースの期待値は未変更C# 1.3.0から再採取し、Rust DLLとの一致を検証している。
+
+## 2026-12-20: 「き」の候補追加に合わせた期待値の更新
+
+v1.1.30で短いことばの候補を強くしたため、「き」の候補に同音の漢字（黄・記・期・季・機・規・喜・器・旗・奇・祈・寄・軌・貴）が増えた。主fixtureのうち影響を受けるのは translation-meaning／translations-off／translation-history／translation-reordered の各2応答、合計8件だけで、この8件の期待値を現在のRustの応答に合わせて更新した。ほかの669ケースは未変更C# v1.3.0から採取した期待値のままである。この差はプラグイン機能とは関係なく、v1.1.30の時点（e7b8064）でも同じ8件が不一致になることを確認している。
+
+## 2026-12-20: 本家追従（v1.7.0〜v1.9.0-pre.1）による期待値の更新
+
+英単語のカタカナ表記辞書（katakana-spellings.txt、#2044）を取り込んだため、英語の文節の候補末尾にカタカナ表記が付くようになった。主fixtureのうち影響を受けるのは、読み「はし」の英語文節 hash の候補に「ハッシュ」「ハヤシ」が増える78応答だけで、この78件の期待値を現在のRustの応答に合わせて更新した。ほかのケースは未変更C# v1.3.0から採取した期待値のままである。くわしくは `docs/UPSTREAM-1.9.0-AUDIT.md` を参照。
