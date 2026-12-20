@@ -1,0 +1,18 @@
+{
+  "id": "meltype.business-snippets",
+  "name": "ビジネス定型句",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Meltype-FLASH",
+  "license": "CC0-1.0",
+  "description": "打ちかけの読みから、よく使うビジネス一文を予測変換に出します。",
+  "contributions": {
+    "snippets": [
+      { "reading": "おせわになっております", "text": "お世話になっております。" },
+      { "reading": "かくにんください", "text": "ご確認ください。" },
+      { "reading": "しょうしょうおまちください", "text": "少々お待ちください。" },
+      { "reading": "よろしくおねがいいたします", "text": "よろしくお願いいたします。" },
+      { "reading": "けんとうさせていただきます", "text": "検討させていただきます。" }
+    ]
+  }
+}

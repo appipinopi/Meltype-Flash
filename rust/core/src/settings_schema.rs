@@ -99,7 +99,23 @@ pub fn schema() -> Value {
         .into_iter()
         .filter(|m| *m != crate::ai_model::AiModel::None)
     {
-        properties.insert(crate::ai_catalog::key(family).into(), json!({"type":"string", "enum":crate::ai_catalog::models().iter().filter(|m| m.family == family.value()).map(|m| &m.id).collect::<Vec<_>>()}));
+        properties.insert(crate::ai_catalog::key(family).into(), json!({"type":"string", "enum":crate::ai_catalog::all_models().iter().filter(|m| m.family == family.value()).map(|m| m.id.clone()).collect::<Vec<_>>()}));
+    }
+    for spec in crate::plugin::setting_specs() {
+        let mut property = json!({
+            "title": spec.label,
+            "description": spec.description,
+            "default": spec.default,
+        });
+        property["type"] = match spec.kind.as_str() {
+            "Boolean" => json!("boolean"),
+            "Integer" => json!("integer"),
+            _ => json!("string"),
+        };
+        if spec.kind == "Choice" {
+            property["enum"] = json!(spec.choices);
+        }
+        properties.insert(spec.key.clone(), property);
     }
     json!({
         "$schema":"https://json-schema.org/draft/2020-12/schema",

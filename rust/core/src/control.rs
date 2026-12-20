@@ -89,6 +89,44 @@ pub fn execute(store: &Store, r: &Value) -> io::Result<Value> {
             store.change_settings(|s| s.set(name, value))?;
             Ok(json!({"saved":true}))
         }
+        "plugins_list" => {
+            let settings = store.settings()?;
+            let directory = store.directory.join("plugins");
+            crate::plugin::configure(&settings, &directory);
+            let discovered = crate::plugin::discover(&settings, &directory);
+            Ok(json!({
+                "pluginsEnabled": discovered.plugins_enabled,
+                "directory": discovered.directory,
+                "plugins": discovered.plugins,
+                "errors": discovered.errors,
+                "dictionaryPacks": crate::plugin::dictionary_summaries(),
+                "aiModels": crate::plugin::models(),
+                "settings": crate::plugin::setting_specs(),
+            }))
+        }
+        "plugin_set_enabled" => {
+            let id = field(r, "id")?;
+            let enabled = r["enabled"]
+                .as_bool()
+                .ok_or_else(|| io::Error::other("enabled must be a boolean"))?;
+            store.change_settings(|s| {
+                if enabled {
+                    s.set("PluginsEnabled", json!(true))?;
+                }
+                crate::plugin::set_enabled(s, id, enabled)
+            })?;
+            let settings = store.settings()?;
+            crate::plugin::configure(&settings, &store.directory.join("plugins"));
+            Ok(json!({"saved":true,"id":id,"enabled":enabled}))
+        }
+        "plugins_reload" => {
+            let settings = store.settings()?;
+            let loaded = crate::plugin::configure(&settings, &store.directory.join("plugins"));
+            Ok(json!({
+                "plugins": loaded.registry.plugins().len(),
+                "errors": loaded.errors,
+            }))
+        }
         "profile_add" | "profile_switch" | "profile_delete" => {
             let name = field(r, "name")?;
             store.change_settings(|s| match field(r, "op").unwrap() {

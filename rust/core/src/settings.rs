@@ -311,7 +311,7 @@ impl Settings {
         .contains(&name)
             && !value
                 .as_str()
-                .and_then(crate::ai_catalog::find)
+                .and_then(crate::ai_catalog::find_any)
                 .is_some_and(|m| {
                     crate::ai_model::AiModel::parse(&m.family)
                         .is_some_and(|f| crate::ai_catalog::key(f) == name)
@@ -345,6 +345,9 @@ impl Settings {
         }
         if crate::settings_schema::OPTIONAL_BOOLEANS.contains(&name) && !value.is_boolean() {
             return Err(format!("invalid type for {name}"));
+        }
+        if let Some(spec) = crate::plugin::setting_spec(name) {
+            spec.validate(&value)?;
         }
         if let Some(default) = Self::default().0.get(name) {
             if !(default.is_boolean() && value.is_boolean()

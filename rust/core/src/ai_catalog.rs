@@ -39,6 +39,22 @@ pub fn models() -> &'static [Model] {
 pub fn find(id: &str) -> Option<&'static Model> {
     models().iter().find(|m| m.id == id)
 }
+/// 同梱のモデルに、有効なプラグインが足した AI モデルを加えた一覧。
+pub fn all_models() -> Vec<Model> {
+    let mut all = models().to_vec();
+    for model in crate::plugin::models() {
+        if !all.iter().any(|known| known.id == model.id) {
+            all.push(model);
+        }
+    }
+    all
+}
+/// 同梱とプラグインのどちらからでもモデルを探します。
+pub fn find_any(id: &str) -> Option<Model> {
+    find(id)
+        .cloned()
+        .or_else(|| crate::plugin::models().into_iter().find(|m| m.id == id))
+}
 pub fn key(family: AiModel) -> &'static str {
     match family {
         AiModel::Zenz => "ZenzModelVariant",
@@ -51,7 +67,7 @@ pub fn key(family: AiModel) -> &'static str {
         AiModel::None => "",
     }
 }
-pub fn selected(settings: &Settings, family: AiModel) -> Option<&'static Model> {
+pub fn selected(settings: &Settings, family: AiModel) -> Option<Model> {
     let default = match family {
         AiModel::Zenz => "zenz-v3.1-small-q5_k_m",
         AiModel::Jinen => "jinen-v2-small-q5_k_m",
@@ -62,9 +78,9 @@ pub fn selected(settings: &Settings, family: AiModel) -> Option<&'static Model> 
         AiModel::Shion => "shion-qwen2.5-0.5b-q4_k_m",
         AiModel::None => return None,
     };
-    find(settings.text(key(family)))
+    find_any(settings.text(key(family)))
         .filter(|m| m.family == family.value())
-        .or_else(|| find(default))
+        .or_else(|| find_any(default))
 }
 /// 各世代で異なる制御文字の順序と Jinen の正規化をまとめて扱う。
 pub fn prompt(protocol: &str, reading: &str, context: &str) -> String {
@@ -85,6 +101,8 @@ mod tests {
     use super::*;
     #[test]
     fn catalog_has_unique_pinned_variants_and_valid_defaults() {
+        // プラグインの登録はプロセス全体で1つなので、他の試験の前後で空に戻す。
+        crate::plugin::install(crate::plugin::Registry::default());
         let mut ids = std::collections::HashSet::new();
         for m in models() {
             assert!(ids.insert(&m.id));
