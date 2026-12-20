@@ -42,7 +42,8 @@ const TOGGLES: &[(&str, &str)] = &[
     ("SeparateKeyRoles", "変換キーの役割を分ける"),
 ];
 fn ai_installed(handle: jlong, id: &str) -> bool {
-    let Some(model) = meltype_core::ai_catalog::find_any(id).filter(|m| m.family == "Shunti") else {
+    let Some(model) = meltype_core::ai_catalog::find_any(id).filter(|m| m.family == "Shunti")
+    else {
         return false;
     };
     sessions().lock().ok().is_some_and(|sessions| {
@@ -323,12 +324,27 @@ pub(super) fn page(handle: jlong, page: jint) -> Result<Value> {
             label(&mut nodes, "同梱プラグインと、プラグインフォルダーに入れたJSON拡張パックを切り替えます。プラグインはコードを実行できません。");
             nodes.push(json!({"type":"toggle","text":"プラグインを使う","checked":catalog["pluginsEnabled"].as_bool().unwrap_or(false),"action":{"action":"plugin_master"}}));
             button(&mut nodes, "読み直す", json!({"action":"plugin_reload"}));
-            label(&mut nodes, format!("プラグインフォルダー: {}", catalog["directory"].as_str().unwrap_or("")));
-            for plugin in catalog["plugins"].as_array().ok_or("プラグインの形式が正しくありません")? {
-                let id = plugin["id"].as_str().ok_or("プラグインの形式が正しくありません")?;
+            label(
+                &mut nodes,
+                format!(
+                    "プラグインフォルダー: {}",
+                    catalog["directory"].as_str().unwrap_or("")
+                ),
+            );
+            for plugin in catalog["plugins"]
+                .as_array()
+                .ok_or("プラグインの形式が正しくありません")?
+            {
+                let id = plugin["id"]
+                    .as_str()
+                    .ok_or("プラグインの形式が正しくありません")?;
                 let name = plugin["name"].as_str().unwrap_or(id);
                 let version = plugin["version"].as_str().unwrap_or("");
-                let source = if plugin["bundled"].as_bool().unwrap_or(false) { "同梱" } else { "追加" };
+                let source = if plugin["bundled"].as_bool().unwrap_or(false) {
+                    "同梱"
+                } else {
+                    "追加"
+                };
                 nodes.push(json!({
                     "type":"toggle",
                     "text":format!("{name} {version}（{source}）"),
@@ -337,7 +353,10 @@ pub(super) fn page(handle: jlong, page: jint) -> Result<Value> {
                     "action":{"action":"plugin_toggle","id":id}
                 }));
                 label(&mut nodes, id);
-                if let Some(description) = plugin["description"].as_str().filter(|text| !text.is_empty()) {
+                if let Some(description) = plugin["description"]
+                    .as_str()
+                    .filter(|text| !text.is_empty())
+                {
                     label(&mut nodes, description);
                 }
                 let author = plugin["author"].as_str().unwrap_or("");
@@ -345,7 +364,8 @@ pub(super) fn page(handle: jlong, page: jint) -> Result<Value> {
                 if !author.is_empty() || !license.is_empty() {
                     label(&mut nodes, format!("{author} / {license}"));
                 }
-                if let Some(homepage) = plugin["homepage"].as_str().filter(|text| !text.is_empty()) {
+                if let Some(homepage) = plugin["homepage"].as_str().filter(|text| !text.is_empty())
+                {
                     label(&mut nodes, format!("配布元: {homepage}"));
                 }
                 if !plugin["manifestEnabled"].as_bool().unwrap_or(true) {
@@ -362,31 +382,55 @@ pub(super) fn page(handle: jlong, page: jint) -> Result<Value> {
                     counts["dictionaries"], counts["dictionaryEntries"], counts["aiModels"], counts["settings"]
                 ));
                 for dictionary in plugin["dictionaries"].as_array().into_iter().flatten() {
-                    label(&mut nodes, format!(
-                        "辞書: {} ({}) - {}語 {}",
-                        dictionary["name"].as_str().unwrap_or(""),
-                        dictionary["id"].as_str().unwrap_or(""),
-                        dictionary["entries"],
-                        dictionary["description"].as_str().unwrap_or("")
-                    ));
+                    label(
+                        &mut nodes,
+                        format!(
+                            "辞書: {} ({}) - {}語 {}",
+                            dictionary["name"].as_str().unwrap_or(""),
+                            dictionary["id"].as_str().unwrap_or(""),
+                            dictionary["entries"],
+                            dictionary["description"].as_str().unwrap_or("")
+                        ),
+                    );
                 }
                 for model in plugin["aiModels"].as_array().into_iter().flatten() {
-                    label(&mut nodes, format!(
-                        "AIモデル: {} / {} / {}{} / {} / {}",
-                        model["label"].as_str().unwrap_or(""),
-                        model["family"].as_str().unwrap_or(""),
-                        model["protocol"].as_str().unwrap_or(""),
-                        if model["available"].as_bool().unwrap_or(false) { "" } else { "（利用不可）" },
-                        model["license"].as_str().unwrap_or(""),
-                        model["source"].as_str().unwrap_or("")
-                    ));
+                    label(
+                        &mut nodes,
+                        format!(
+                            "AIモデル: {} / {} / {}{} / {} / {}",
+                            model["label"].as_str().unwrap_or(""),
+                            model["family"].as_str().unwrap_or(""),
+                            model["protocol"].as_str().unwrap_or(""),
+                            if model["available"].as_bool().unwrap_or(false) {
+                                ""
+                            } else {
+                                "（利用不可）"
+                            },
+                            model["license"].as_str().unwrap_or(""),
+                            model["source"].as_str().unwrap_or("")
+                        ),
+                    );
                 }
                 for spec in plugin["settings"].as_array().into_iter().flatten() {
-                    let key = spec["key"].as_str().ok_or("プラグイン設定の形式が正しくありません")?;
+                    let key = spec["key"]
+                        .as_str()
+                        .ok_or("プラグイン設定の形式が正しくありません")?;
                     let label_text = spec["label"].as_str().unwrap_or(key);
-                    let value = settings.get(key).cloned().unwrap_or_else(|| spec["default"].clone());
-                    label(&mut nodes, format!("{}（{}）", label_text, spec["category"].as_str().unwrap_or("プラグイン")));
-                    if let Some(description) = spec["description"].as_str().filter(|text| !text.is_empty()) {
+                    let value = settings
+                        .get(key)
+                        .cloned()
+                        .unwrap_or_else(|| spec["default"].clone());
+                    label(
+                        &mut nodes,
+                        format!(
+                            "{}（{}）",
+                            label_text,
+                            spec["category"].as_str().unwrap_or("プラグイン")
+                        ),
+                    );
+                    if let Some(description) =
+                        spec["description"].as_str().filter(|text| !text.is_empty())
+                    {
                         label(&mut nodes, description);
                     }
                     match spec["type"].as_str().unwrap_or("String") {
@@ -595,48 +639,80 @@ pub(super) fn action(handle: jlong, action: Value, fields: Value) -> Result<Valu
         }
         "profile_select" => return Ok(json!({"edit":{"name":string(&action,"name")?}})),
         "plugin_master" => {
-            let value = fields["checked"].as_bool().ok_or("設定値が正しくありません")?;
-            (json!({"op":"settings_set","name":"PluginsEnabled","value":value}), Some(6))
+            let value = fields["checked"]
+                .as_bool()
+                .ok_or("設定値が正しくありません")?;
+            (
+                json!({"op":"settings_set","name":"PluginsEnabled","value":value}),
+                Some(6),
+            )
         }
         "plugin_reload" => (json!({"op":"plugins_reload"}), Some(6)),
         "plugin_toggle" => {
             let id = string(&action, "id")?;
             let catalog = request(handle, json!({"op":"plugins_list"}))?;
-            let plugin = catalog["plugins"].as_array().into_iter().flatten()
+            let plugin = catalog["plugins"]
+                .as_array()
+                .into_iter()
+                .flatten()
                 .find(|plugin| plugin["id"] == id)
                 .ok_or("プラグインが見つかりません")?;
             if !plugin["manifestEnabled"].as_bool().unwrap_or(true) {
                 return Err("plugin.json で無効なプラグインは切り替えられません".into());
             }
-            let value = fields["checked"].as_bool().ok_or("設定値が正しくありません")?;
-            (json!({"op":"plugin_set_enabled","id":id,"enabled":value}), Some(6))
+            let value = fields["checked"]
+                .as_bool()
+                .ok_or("設定値が正しくありません")?;
+            (
+                json!({"op":"plugin_set_enabled","id":id,"enabled":value}),
+                Some(6),
+            )
         }
         "plugin_setting_bool" | "plugin_setting_choice" | "plugin_setting_save" => {
             let key = string(&action, "key")?;
             let catalog = request(handle, json!({"op":"plugins_list"}))?;
-            let spec = catalog["settings"].as_array().into_iter().flatten()
+            let spec = catalog["settings"]
+                .as_array()
+                .into_iter()
+                .flatten()
                 .find(|spec| spec["key"] == key)
                 .ok_or("プラグイン設定が見つかりません")?;
             let value = match kind {
                 "plugin_setting_bool" => {
-                    if spec["type"] != "Boolean" { return Err("プラグイン設定の型が正しくありません".into()); }
-                    json!(fields["checked"].as_bool().ok_or("設定値が正しくありません")?)
+                    if spec["type"] != "Boolean" {
+                        return Err("プラグイン設定の型が正しくありません".into());
+                    }
+                    json!(fields["checked"]
+                        .as_bool()
+                        .ok_or("設定値が正しくありません")?)
                 }
                 "plugin_setting_choice" => {
-                    if spec["type"] != "Choice" { return Err("プラグイン設定の型が正しくありません".into()); }
-                    let index = action["value"].as_u64().ok_or("設定値が正しくありません")? as usize;
-                    spec["choices"].get(index).cloned().ok_or("設定値が正しくありません")?
+                    if spec["type"] != "Choice" {
+                        return Err("プラグイン設定の型が正しくありません".into());
+                    }
+                    let index =
+                        action["value"].as_u64().ok_or("設定値が正しくありません")? as usize;
+                    spec["choices"]
+                        .get(index)
+                        .cloned()
+                        .ok_or("設定値が正しくありません")?
                 }
                 _ => {
                     let text = string(&fields, key)?;
                     match spec["type"].as_str().unwrap_or("String") {
-                        "Integer" => json!(text.trim().parse::<i64>().map_err(|_| "整数で入力してください")?),
+                        "Integer" => json!(text
+                            .trim()
+                            .parse::<i64>()
+                            .map_err(|_| "整数で入力してください")?),
                         "String" => json!(text),
                         _ => return Err("プラグイン設定の型が正しくありません".into()),
                     }
                 }
             };
-            (json!({"op":"settings_set","name":key,"value":value}), Some(6))
+            (
+                json!({"op":"settings_set","name":key,"value":value}),
+                Some(6),
+            )
         }
         "pick" => {
             let operation = string(&action, "operation")?;

@@ -89,7 +89,11 @@ impl PluginPanel {
             ui.text_edit_singleline(&mut self.filter);
             ui.weak(format!(
                 "{} {} / {} {}",
-                discovered.plugins.iter().filter(|plugin| plugin.enabled).count(),
+                discovered
+                    .plugins
+                    .iter()
+                    .filter(|plugin| plugin.enabled)
+                    .count(),
                 i18n::t("件が有効"),
                 discovered.plugins.len(),
                 i18n::t("件")
@@ -300,7 +304,11 @@ fn counts_text(info: &PluginInfo) -> String {
     )
 }
 
-fn setting_editor(ui: &mut egui::Ui, spec: &SettingSpec, settings: &mut Settings) -> Option<String> {
+fn setting_editor(
+    ui: &mut egui::Ui,
+    spec: &SettingSpec,
+    settings: &mut Settings,
+) -> Option<String> {
     let mut status = None;
     let value = settings
         .0

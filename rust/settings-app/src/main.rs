@@ -16,9 +16,9 @@ mod i18n;
 mod lifecycle;
 mod markdown;
 mod metadata;
-mod plugins;
 #[cfg(windows)]
 mod now_playing;
+mod plugins;
 #[cfg(windows)]
 mod portable_keyboard;
 mod release_notes;

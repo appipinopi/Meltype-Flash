@@ -30,9 +30,9 @@ use crate::ai_catalog::{Model, ModelFile};
 use crate::settings::Settings;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeMap, HashSet};
 #[cfg(feature = "filesystem")]
 use std::collections::BTreeSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::{OnceLock, RwLock};
 
 /// このビルドが読める形式の版。
@@ -51,10 +51,7 @@ const MAX_MODELS: usize = 32;
 
 /// アプリに同梱するプラグインの一覧 (Vencord のプラグイン一覧のように、設定画面で選んで使う)。
 const BUNDLED: &[(&str, &str)] = &[
-    (
-        "kaomoji.json",
-        include_str!("../data/plugins/kaomoji.json"),
-    ),
+    ("kaomoji.json", include_str!("../data/plugins/kaomoji.json")),
     (
         "business-snippets.json",
         include_str!("../data/plugins/business-snippets.json"),
@@ -233,7 +230,10 @@ impl SettingSpec {
         if valid {
             Ok(())
         } else {
-            Err(format!("プラグインの設定 {} の値が正しくありません", self.key))
+            Err(format!(
+                "プラグインの設定 {} の値が正しくありません",
+                self.key
+            ))
         }
     }
 }
@@ -402,7 +402,10 @@ impl Registry {
                 .iter()
                 .any(|known| known.directory == model.directory)
                 || self.plugins.iter().any(|other| {
-                    other.ai_models.iter().any(|m| m.directory == model.directory)
+                    other
+                        .ai_models
+                        .iter()
+                        .any(|m| m.directory == model.directory)
                 })
             {
                 return Err(format!(
@@ -413,7 +416,10 @@ impl Registry {
         }
         for dictionary in &plugin.dictionaries {
             if self.plugins.iter().any(|other| {
-                other.dictionaries.iter().any(|known| known.id == dictionary.id)
+                other
+                    .dictionaries
+                    .iter()
+                    .any(|known| known.id == dictionary.id)
             }) {
                 return Err(format!("辞書の id が重複しています: {}", dictionary.id));
             }
@@ -461,11 +467,7 @@ impl Registry {
                     .and_then(Value::as_bool)
                     .unwrap_or(true);
                 if !include_english {
-                    words.retain(|word| {
-                        !word
-                            .chars()
-                            .all(|c| c.is_ascii_alphabetic() || c == ' ')
-                    });
+                    words.retain(|word| !word.chars().all(|c| c.is_ascii_alphabetic() || c == ' '));
                 }
                 match self
                     .values
@@ -477,7 +479,9 @@ impl Registry {
                     }
                     Some("かたかな") => {
                         words.sort_by_key(|word| {
-                            !word.chars().all(|c| ('ァ'..='ヶ').contains(&c) || c == 'ー')
+                            !word
+                                .chars()
+                                .all(|c| ('ァ'..='ヶ').contains(&c) || c == 'ー')
                         });
                     }
                     _ => {}
@@ -573,11 +577,15 @@ fn valid_id(id: &str) -> bool {
     id.chars().count() >= 2
         && id.chars().count() <= 64
         && (first.is_ascii_lowercase() || first.is_ascii_digit())
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
+        && chars
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
 }
 
 fn valid_token(value: &str, max: usize) -> bool {
-    value.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
+    value
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphanumeric())
         && value.len() <= max
         && value
             .chars()
@@ -593,20 +601,37 @@ fn validate_model(plugin_id: &str, model: &Model) -> Result<(), String> {
             model.id
         ));
     }
-    if !model.id.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) {
-        return Err(format!("AIモデルの id は英字で始めてください: {:?}", model.id));
+    if !model
+        .id
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic())
+    {
+        return Err(format!(
+            "AIモデルの id は英字で始めてください: {:?}",
+            model.id
+        ));
     }
     if !matches!(
         model.family.as_str(),
         "Zenz" | "Jinen" | "Kanakanji" | "Shunti" | "Gamma" | "Qwen" | "Shion"
     ) {
-        return Err(format!("AIモデルの family が対応していません: {:?}", model.family));
+        return Err(format!(
+            "AIモデルの family が対応していません: {:?}",
+            model.family
+        ));
     }
     if !clean_text(&model.label) || model.label.chars().count() > 128 {
-        return Err(format!("AIモデルの label が空か長すぎます: {:?}", model.label));
+        return Err(format!(
+            "AIモデルの label が空か長すぎます: {:?}",
+            model.label
+        ));
     }
     if !valid_token(&model.directory, 64) {
-        return Err(format!("AIモデルの directory が正しくありません: {:?}", model.directory));
+        return Err(format!(
+            "AIモデルの directory が正しくありません: {:?}",
+            model.directory
+        ));
     }
     if !clean_text(&model.license) || !clean_text(&model.source) {
         return Err("AIモデルの license と source を書いてください".into());
@@ -624,11 +649,16 @@ fn validate_model(plugin_id: &str, model: &Model) -> Result<(), String> {
         let mut names: Vec<&str> = model.files.iter().map(|f| f.name.as_str()).collect();
         names.sort_unstable();
         if names != ["kkc_lex.bin", "kkc_model.bin"] {
-            return Err("Shunti の AIモデルは kkc_lex.bin と kkc_model.bin の 2 つが必要です".into());
+            return Err(
+                "Shunti の AIモデルは kkc_lex.bin と kkc_model.bin の 2 つが必要です".into(),
+            );
         }
     } else {
         if !["zenz-v1", "zenz-v2", "zenz-v3", "jinen"].contains(&model.protocol.as_str()) {
-            return Err(format!("AIモデルの protocol が対応していません: {:?}", model.protocol));
+            return Err(format!(
+                "AIモデルの protocol が対応していません: {:?}",
+                model.protocol
+            ));
         }
         if model.files.len() != 1 || model.files[0].name != "model.gguf" {
             return Err("GGUF の AIモデルは model.gguf の 1 つだけが必要です".into());
@@ -644,14 +674,26 @@ fn validate_model(plugin_id: &str, model: &Model) -> Result<(), String> {
 }
 
 fn validate_model_file(file: &ModelFile) -> Result<(), String> {
-    if !matches!(file.name.as_str(), "model.gguf" | "kkc_lex.bin" | "kkc_model.bin") {
-        return Err(format!("AIモデルのファイル名が対応していません: {:?}", file.name));
+    if !matches!(
+        file.name.as_str(),
+        "model.gguf" | "kkc_lex.bin" | "kkc_model.bin"
+    ) {
+        return Err(format!(
+            "AIモデルのファイル名が対応していません: {:?}",
+            file.name
+        ));
     }
     if !file.url.starts_with("https://") || file.url.len() > 1024 {
-        return Err(format!("AIモデルの URL は https:// にしてください: {:?}", file.url));
+        return Err(format!(
+            "AIモデルの URL は https:// にしてください: {:?}",
+            file.url
+        ));
     }
     if file.sha256.len() != 64 || !file.sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(format!("AIモデルの sha256 が正しくありません: {:?}", file.sha256));
+        return Err(format!(
+            "AIモデルの sha256 が正しくありません: {:?}",
+            file.sha256
+        ));
     }
     if file.size == 0 || file.size > 4 * 1024 * 1024 * 1024 {
         return Err(format!("AIモデルの size が正しくありません: {}", file.size));
@@ -881,9 +923,9 @@ pub fn parse(json: &str) -> Result<Plugin, String> {
             || suffix.ends_with('.')
             || suffix.contains("..")
             || key.len() > 80
-            || !key
-                .chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
+            || !key.chars().all(|c| {
+                c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-')
+            })
             || plugin.settings.iter().any(|known| known.key == key)
         {
             return Err(format!(
@@ -920,11 +962,9 @@ pub fn parse(json: &str) -> Result<Plugin, String> {
             "String" => "String",
             "Integer" => "Integer",
             "Choice" => "Choice",
-            other => {
-                return Err(format!(
-                    "設定の type は Boolean・String・Integer・Choice のどれかにしてください: {other:?}"
-                ))
-            }
+            other => return Err(format!(
+                "設定の type は Boolean・String・Integer・Choice のどれかにしてください: {other:?}"
+            )),
         };
         let mut choices = Vec::new();
         if kind == "Choice" {
@@ -1058,9 +1098,7 @@ pub fn setting_specs() -> Vec<SettingSpec> {
 
 /// key に対応するプラグイン設定項目 (無ければ `None`)。
 pub fn setting_spec(key: &str) -> Option<SettingSpec> {
-    setting_specs()
-        .into_iter()
-        .find(|spec| spec.key == key)
+    setting_specs().into_iter().find(|spec| spec.key == key)
 }
 
 /// 設定 `PluginDisabled` を id の一覧として読む。
@@ -1210,9 +1248,7 @@ fn scan_directory(directory: &std::path::Path, seen: &mut HashSet<String>) -> Sc
                     bundled: false,
                 });
             }
-            Err(error) => scanned
-                .errors
-                .push(format!("{}: {error}", file.display())),
+            Err(error) => scanned.errors.push(format!("{}: {error}", file.display())),
         }
     }
     scanned
@@ -1233,7 +1269,9 @@ fn scan_all(directory: &std::path::Path) -> Scanned {
                     bundled: true,
                 });
             }
-            Err(error) => scanned.errors.push(format!("同梱プラグイン {name}: {error}")),
+            Err(error) => scanned
+                .errors
+                .push(format!("同梱プラグイン {name}: {error}")),
         }
     }
     let additional = scan_directory(directory, &mut seen);
@@ -1424,8 +1462,12 @@ mod tests {
         assert_eq!(plugin.dictionaries()[0].entries_count(), 1);
         assert_eq!(plugin.ai_models()[0].id, "example.custom-small-q4");
         assert_eq!(plugin.settings()[0].default, serde_json::json!("標準"));
-        assert!(plugin.settings()[0].validate(&serde_json::json!("短い")).is_ok());
-        assert!(plugin.settings()[0].validate(&serde_json::json!("ほか")).is_err());
+        assert!(plugin.settings()[0]
+            .validate(&serde_json::json!("短い"))
+            .is_ok());
+        assert!(plugin.settings()[0]
+            .validate(&serde_json::json!("ほか"))
+            .is_err());
 
         let mut registry = Registry::default();
         add_json(&mut registry, json).unwrap();
@@ -1436,9 +1478,8 @@ mod tests {
 
     #[test]
     fn invalid_api_contributions_are_rejected() {
-        let base = |body: &str| {
-            format!(r#"{{ "id": "example.bad", "contributions": {{ {body} }} }}"#)
-        };
+        let base =
+            |body: &str| format!(r#"{{ "id": "example.bad", "contributions": {{ {body} }} }}"#);
         for body in [
             r#""settings": [{ "key": "Other.flag", "type": "Boolean", "label": "x" }]"#,
             r#""settings": [{ "key": "example.bad.", "type": "Boolean", "label": "x" }]"#,
@@ -1479,10 +1520,9 @@ mod tests {
         let mut registry = Registry::default();
         registry.add(plugin).unwrap();
         assert_eq!(registry.candidates("でぷろい"), ["デプロイ", "deploy"]);
-        registry.values.insert(
-            "example.words.include-english".into(),
-            Value::Bool(false),
-        );
+        registry
+            .values
+            .insert("example.words.include-english".into(), Value::Bool(false));
         assert_eq!(registry.candidates("でぷろい"), ["デプロイ"]);
     }
 
@@ -1497,10 +1537,13 @@ mod tests {
         }));
 
         let mut settings = Settings::default();
-        settings.set("PluginsEnabled", serde_json::json!(true)).unwrap();
+        settings
+            .set("PluginsEnabled", serde_json::json!(true))
+            .unwrap();
         let discovered = discover(&settings, &directory);
-        assert!(discovered.plugins.iter().any(|plugin| {
-            plugin.id == "meltype.kaomoji" && plugin.selected && plugin.enabled
-        }));
+        assert!(discovered
+            .plugins
+            .iter()
+            .any(|plugin| { plugin.id == "meltype.kaomoji" && plugin.selected && plugin.enabled }));
     }
 }
