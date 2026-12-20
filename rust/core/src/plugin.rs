@@ -50,6 +50,7 @@ const MAX_DICTIONARIES: usize = 64;
 const MAX_MODELS: usize = 32;
 
 /// アプリに同梱するプラグインの一覧 (Vencord のプラグイン一覧のように、設定画面で選んで使う)。
+#[cfg(any(feature = "filesystem", test))]
 const BUNDLED: &[(&str, &str)] = &[
     ("kaomoji.json", include_str!("../data/plugins/kaomoji.json")),
     (
@@ -306,6 +307,7 @@ pub struct Counts {
 }
 
 impl Counts {
+    #[cfg(any(feature = "filesystem", test))]
     fn of(plugin: &Plugin) -> Self {
         Self {
             candidates: plugin.candidates.values().map(Vec::len).sum(),
@@ -962,9 +964,11 @@ pub fn parse(json: &str) -> Result<Plugin, String> {
             "String" => "String",
             "Integer" => "Integer",
             "Choice" => "Choice",
-            other => return Err(format!(
+            other => {
+                return Err(format!(
                 "設定の type は Boolean・String・Integer・Choice のどれかにしてください: {other:?}"
-            )),
+            ))
+            }
         };
         let mut choices = Vec::new();
         if kind == "Choice" {
