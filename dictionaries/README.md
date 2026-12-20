@@ -11,7 +11,9 @@
 - `candidates.txt` / `loanwords.txt` / `brands.txt`: 読みと候補を空白で区切ります。候補の並びも動作の一部です。
 - `emoji*.txt`: 読みと候補をタブで区切ります。
 - `countries.txt`: 英語として扱う国名の語。`propernouns.txt` と同じ形式で、読み込むときにローマ字として読める語などは外します。
-- `domain-*.txt`: 分野の辞書。読みと表記をタブで区切り、表記は複数書けます。変換の候補では、ひらがな・カタカナの後ろに並びます。上流のファイルをそのまま同梱しています。
+- `domain-*.txt`: 分野・作品名の辞書。読みと表記をタブで区切り、表記は複数書けます。上流の `dictionaries/words/*.txt`（語の辞書形式）から `tools/convert-upstream-word-dictionaries.py` で変換して取り込んでいます。読みの先頭に `+` があるものは、ひらがな・カタカナより前に出ます（上流で RARE でない読み）。`+` の無いものはひらがな・カタカナの後ろに並びます。
+- `names.txt` / `readings-rare.txt` / `counters.txt`: 日英の区切り判定に使う辞書。上流の `dictionaries/tables/` からそのまま取り込んでいます。
+- `chemical-elements.txt` / `chemical-compounds.txt` / `stock-codes.txt` / `keigo-words.txt` / `katakana-spellings.txt`: 候補生成に使う辞書。上流の `dictionaries/tables/` からそのまま取り込んでいます。
 - `greetings.txt`: 予測変換に出す定型句を `読み<TAB>語句<TAB>出し始める読み` で書きます。
 - `contexts.txt`: `読み 候補 : 文脈の語`。同点の場合は先のルールが優先されます。
 - 意味・翻訳・読みなどの生成辞書は、各txt冒頭の出典と対応する `tools/make-*.mjs` を確認してください。既存のライセンス・出典表記を保持してください。

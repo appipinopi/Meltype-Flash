@@ -1,0 +1,44 @@
+# Meltype 分野の辞書: KAMITSUBAKI STUDIO (CC BY-SA 4.0)
+# Copyright (C) 2026 Meltype Contributors
+# Wikipediaの記事から、正式名、読みの調査を行い、並び替えを行った。
+# https://creativecommons.org/licenses/by-sa/4.0/
+# https://ja.wikipedia.org/wiki/KAMITSUBAKI_STUDIO
+# 本家 Meltype の dictionaries/words/domain-works2-kamitsubaki.txt (568878c3af815bfb5e07dedeb1aa46ed461eaeca) を tools/convert-upstream-word-dictionaries.py で変換した。
+# 形式: 読み<Tab>表記<Tab>表記 …。読みの先頭が + の行は RARE でない読みで、ふだんの候補として出る。
+# + の無い行は RARE の読み (MISSPELLED も含む) で、ひらがな・カタカナの後ろに出る。
+かみつばき	神椿
+あす	明透
+あずさがわ	梓川
+あのまち	ANMC
+あわいろ	Awairo
+いせかいじょうちょ	ヰ世界情緒
+えんぷてぃーおーるどしてぃ	Empty old City
+おかかずひで	Kazuhide Oka
+かいか	廻花
+かしいもいみ	香椎モイミ
+かふ	花譜
+かわさき	川サキ
+ここ	幸祜
+しえる	CIEL
+しどう	詩道
+しんせいき	心世紀
+そーだ	Sooda
+つきしまそうき	月島総記
+つみとばつ	罪十罰
+てれさ	te'resa
+とあ	とあ
+とびあ	跳亜
+はいふぁいぴー	HiFi-P
+はるさるひ	春猿火
+ばりす	VALIS
+ぱいどぱいぱー	PIEDPIPER
+ぱろう	PALOW.
+ひぐま	higma
+ひとごと	他人事
+ひらたよしひさ	平田義久
+べま	琶舞
+みずのあつ	水野あつ
+みみ	MIMI
+ゆうのすけ	雄之助
+りめ	理芽
+れん	廉
