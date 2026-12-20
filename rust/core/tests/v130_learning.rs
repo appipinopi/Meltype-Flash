@@ -207,3 +207,37 @@ fn new_settings_keep_profile_values_types_and_shared_enable_state() {
     assert_eq!(reopened.text("GitHubRepository"), "owner/second");
     assert!(!reopened.boolean("Enabled"));
 }
+#[test]
+fn clipboard_aliases_follow_upstream_names() {
+    // 上流 #2863: くりっぷ・はりつけ・clip・paste は通常候補の後ろに足し、
+    // clip() / paste() はクリップボードの文字だけを出す。
+    for (text, first, only) in [
+        ("kurippu", "くりっぷ", false),
+        ("harituke", "はりつけ", false),
+        ("clip", "clip", false),
+        ("paste", "paste", false),
+        ("clip()", "CLIPBOARD-TEXT", true),
+        ("paste()", "CLIPBOARD-TEXT", true),
+    ] {
+        let mut s = Session::default();
+        s.settings.set("ClipboardCandidates", json!(true)).unwrap();
+        type_text(&mut s, text);
+        assert!(s.wants_clipboard_candidate(), "{text}");
+        s.set_clipboard_candidate(Some("CLIPBOARD-TEXT"));
+        s.key(32, 32, 0);
+        let candidates = s.result(false).view.unwrap().candidates;
+        assert_eq!(
+            candidates.first().map(String::as_str),
+            Some(first),
+            "{text}"
+        );
+        assert!(candidates.iter().any(|v| v == "CLIPBOARD-TEXT"), "{text}");
+        assert_eq!(candidates.len() == 1, only, "{text}: {candidates:?}");
+    }
+    // 設定が OFF なら clip は今までどおり英字として確定する。
+    let mut s = Session::default();
+    type_text(&mut s, "clip");
+    assert!(!s.wants_clipboard_candidate());
+    let result = s.key(32, 32, 0);
+    assert!(result.view.is_none());
+}

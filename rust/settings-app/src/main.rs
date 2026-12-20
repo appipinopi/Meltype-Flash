@@ -160,6 +160,8 @@ struct App {
     filter: String,
     reading: String,
     word: String,
+    dictionary_category: String,
+    dictionary_filter: String,
     snippet_name: String,
     snippet_text: String,
     restore_path: Option<std::path::PathBuf>,
@@ -314,6 +316,8 @@ impl App {
             filter: String::new(),
             reading: String::new(),
             word: String::new(),
+            dictionary_category: String::new(),
+            dictionary_filter: String::new(),
             snippet_name: String::new(),
             snippet_text: String::new(),
             restore_path: None,
@@ -1167,6 +1171,63 @@ impl App {
                                     return;
                                 }
 
+                                if key == "Symbols" {
+                                    // 設定「記号の形」: 記号ごとに形を選ぶ。
+                                    // 選んでいない行は Meltype が決める。
+                                    ui.label(metadata::label(key))
+                                        .on_hover_text(metadata::description(key));
+                                    ui.weak(metadata::description(key));
+                                    let mut symbols = value
+                                        .as_object()
+                                        .cloned()
+                                        .unwrap_or_default();
+                                    let mut changed = false;
+                                    for (typed, forms) in meltype_core::settings::SYMBOL_ROWS {
+                                        ui.horizontal(|ui| {
+                                            ui.label(*typed);
+                                            let current = symbols
+                                                .get(*typed)
+                                                .and_then(Value::as_str)
+                                                .unwrap_or("");
+                                            let mut selected = current.to_owned();
+                                            egui::ComboBox::from_id_salt(("symbols", typed))
+                                                .selected_text(if selected.is_empty() {
+                                                    "自動"
+                                                } else {
+                                                    selected.as_str()
+                                                })
+                                                .show_ui(ui, |ui| {
+                                                    ui.selectable_value(
+                                                        &mut selected,
+                                                        String::new(),
+                                                        "自動",
+                                                    );
+                                                    for form in *forms {
+                                                        ui.selectable_value(
+                                                            &mut selected,
+                                                            (*form).to_owned(),
+                                                            *form,
+                                                        );
+                                                    }
+                                                });
+                                            if selected != current {
+                                                if selected.is_empty() {
+                                                    symbols.remove(*typed);
+                                                } else {
+                                                    symbols.insert(
+                                                        (*typed).into(),
+                                                        json!(selected),
+                                                    );
+                                                }
+                                                changed = true;
+                                            }
+                                        });
+                                    }
+                                    if changed {
+                                        self.action(json!({"op":"settings_set","name":key,"value":symbols}));
+                                    }
+                                    return;
+                                }
                                 if key == "Mode" && cfg!(target_os = "linux") {
                                     ui.label("入力方式: Linux IBus");
                                     ui.weak("入力ソースはデスクトップの日本語入力設定で切り替えます。");
@@ -1507,12 +1568,17 @@ impl App {
                     }
                 });
         });
+        ui.horizontal_wrapped(|ui| {
+            ui.label("分類 (空なら分類なし)");
+            ui.add(egui::TextEdit::singleline(&mut self.dictionary_category).desired_width(200.));
+        });
         ui.horizontal(|ui| {
             if ui.button("登録").clicked() {
-                self.action(json!({"op":"dictionary_set","reading":reading,"word":self.word}));
+                self.action(json!({"op":"dictionary_set","reading":reading,"word":self.word,"category":self.dictionary_category}));
                 if self.result["saved"] == true {
                     self.reading.clear();
                     self.word.clear();
+                    self.dictionary_category.clear();
                 }
             }
             if ui.button("選んだ語を削除").clicked() {
@@ -1546,6 +1612,41 @@ impl App {
         });
         match self.store.load() {
             Ok(state) => {
+                let categories = meltype_core::user_dictionary::categories(
+                    state
+                        .preferences
+                        .user_dictionary_categories
+                        .values()
+                        .map(String::as_str),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("分類で絞り込む");
+                    egui::ComboBox::from_id_salt("dictionary_category_filter")
+                        .selected_text(if self.dictionary_filter.is_empty() {
+                            "すべて".to_owned()
+                        } else {
+                            self.dictionary_filter.clone()
+                        })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(
+                                &mut self.dictionary_filter,
+                                String::new(),
+                                "すべて",
+                            );
+                            ui.selectable_value(
+                                &mut self.dictionary_filter,
+                                "\u{0}なし".to_owned(),
+                                "分類なし",
+                            );
+                            for category in &categories {
+                                ui.selectable_value(
+                                    &mut self.dictionary_filter,
+                                    category.clone(),
+                                    category,
+                                );
+                            }
+                        });
+                });
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     egui::Grid::new("dictionary_words")
                         .min_col_width(150.)
@@ -1553,15 +1654,30 @@ impl App {
                         .show(ui, |ui| {
                             ui.strong("読み");
                             ui.strong("単語");
+                            ui.strong("分類");
                             ui.end_row();
-                            for (reading, words) in state.preferences.user_dictionary {
+                            for (reading, words) in &state.preferences.user_dictionary {
                                 for word in words {
-                                    let selected = self.reading == reading && self.word == word;
-                                    let a = ui.selectable_label(selected, &reading);
-                                    let b = ui.selectable_label(selected, &word);
-                                    if a.clicked() || b.clicked() {
+                                    let category = meltype_core::user_dictionary::category_of(
+                                        &state.preferences.user_dictionary_categories,
+                                        reading,
+                                        word,
+                                    );
+                                    let shown = self.dictionary_filter.is_empty()
+                                        || (self.dictionary_filter == "\u{0}なし"
+                                            && category.is_empty())
+                                        || self.dictionary_filter == category;
+                                    if !shown {
+                                        continue;
+                                    }
+                                    let selected = self.reading == *reading && self.word == *word;
+                                    let a = ui.selectable_label(selected, reading);
+                                    let b = ui.selectable_label(selected, word);
+                                    let c = ui.selectable_label(selected, category);
+                                    if a.clicked() || b.clicked() || c.clicked() {
                                         self.reading = reading.clone();
-                                        self.word = word;
+                                        self.word = word.clone();
+                                        self.dictionary_category = category.to_owned();
                                     }
                                     ui.end_row();
                                 }
@@ -2024,6 +2140,7 @@ fn ui_category(key: &str, original: &str) -> &'static str {
         | "TypoEnabled"
         | "DirectModeAutoDetect"
         | "SigilWordsDirect"
+        | "EnglishMentions"
         | "EnglishFirstInput"
         | "AutoCorrectAfterCommit"
         | "LaughterAfterKana"
@@ -2051,18 +2168,16 @@ fn ui_category(key: &str, original: &str) -> &'static str {
         | "PredictiveCandidates"
         | "EnglishNamePredictions"
         | "ConsonantAbbreviations"
+        | "KeigoMode"
         | "ShowCandidateMeanings" => "5. 候補",
         "SpaceAroundEnglish"
         | "SpaceAroundNumbers"
         | "FullWidthSpaceByDefault"
         | "ShiftSpaceHalfWidth"
-        | "FullWidthParentheses"
-        | "SquareBrackets"
+        | "Symbols"
         | "CursorIntoBrackets"
         | "Punctuation"
         | "JapanesePunctuationAfterEnglish"
-        | "FullWidthSlash"
-        | "SlashAsMiddleDot"
         | "ZSymbols" => "6. 記号・スペース",
         "AlphanumericKeyStartsAsTyped"
         | "EscStepsBack"
@@ -2072,7 +2187,11 @@ fn ui_category(key: &str, original: &str) -> &'static str {
         | "PartialCommit"
         | "ControlKeyBindings"
         | "MacControlKeys"
+        | "RegisterWordHotkey"
+        | "CapsLockTypesCapitals"
+        | "AtokConversionKeys"
         | "SeparateKeyRoles" => "7. キー操作",
+        "RomajiTable" => "2. 入力モード",
         "ShowTypedKeys"
         | "CompositionPlacement"
         | "CompositionSize"
@@ -2138,9 +2257,13 @@ fn supported(key: &str) -> bool {
         "ShiftSpaceHalfWidth",
         "EnterCommitsAsShown",
         "AlphanumericKeyStartsAsTyped",
-        "FullWidthParentheses",
-        "FullWidthSlash",
-        "SquareBrackets",
+        "Symbols",
+        "EnglishMentions",
+        "KeigoMode",
+        "RomajiTable",
+        "RegisterWordHotkey",
+        "CapsLockTypesCapitals",
+        "AtokConversionKeys",
         "EscStepsBack",
         "EscRevertsSelectedClause",
         "FunctionKeysAffectSelectedClause",
@@ -2184,7 +2307,6 @@ fn supported(key: &str) -> bool {
         "SpaceAroundNumbers",
         "NumberKeysSelectCandidates",
         "ZSymbols",
-        "SlashAsMiddleDot",
         "CurrencyRateMode",
         "CurrencyDecimals",
         "CurrencyManualRates",
@@ -2273,6 +2395,7 @@ fn choices(key: &str) -> Option<&'static [&'static str]> {
         "UiLanguage" => &["Auto", "Japanese", "English"],
         "TimeZone" => time_zones(),
         "CurrencyRateMode" => &["Fixed", "Auto", "Manual"],
+        "RomajiTable" => &["Standard", "Azik"],
         _ => return None,
     })
 }
@@ -3022,6 +3145,16 @@ mod tests {
                 assert!(!metadata["description"].as_str().unwrap().is_empty());
                 assert!(Settings::default().0["ToggleShortcuts"].is_array());
                 assert!(visible_by_default("ToggleShortcuts"));
+                count += 1;
+                continue;
+            }
+            // 旧来の記号スイッチは「記号の形」(Symbols) に統合された (#3045)。
+            if ["FullWidthParentheses", "FullWidthSlash", "SquareBrackets"].contains(&key) {
+                let metadata = metadata::field("Symbols").expect("Symbols");
+                assert!(!metadata["label"].as_str().unwrap().is_empty());
+                assert!(Settings::default().0["Symbols"].is_object());
+                assert!(visible_by_default("Symbols"));
+                assert!(supported("Symbols"));
                 count += 1;
                 continue;
             }

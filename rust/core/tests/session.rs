@@ -303,11 +303,14 @@ fn undo_requires_capability_and_matching_surrounding_text() {
 fn live_preview_retains_reading_promotes_to_clauses_and_respects_settings() {
     use meltype_core::session::Clause;
     let mut s = Session::default();
-    type_text(&mut s, "hashi");
+    type_text(&mut s, "ka");
     assert!(
         s.live_reading().is_none(),
-        "upstream requires four UTF-16 units"
+        "upstream starts live conversion at two morae (#1951)"
     );
+    s.reset();
+    type_text(&mut s, "hashi");
+    assert_eq!(s.live_reading().as_deref(), Some("はし"));
     s.reset();
     type_text(&mut s, "nihongo");
     assert_eq!(s.live_reading().as_deref(), Some("にほんご"));

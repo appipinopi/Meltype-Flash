@@ -36,7 +36,8 @@ const TOGGLES: &[(&str, &str)] = &[
     ("CorrectTypos", "書き間違いの提案"),
     ("AutoCorrectAfterCommit", "次の語に合わせて確定後に訂正"),
     ("SpaceAroundEnglish", "英語の前後に空白"),
-    ("SlashAsMiddleDot", "スラッシュを中点にする"),
+    ("EnglishMentions", "@ の後ろを英語にする"),
+    ("KeigoMode", "リアルタイム敬語変換"),
     ("TabConversion", "Tabで変換"),
     ("ContinueAfterConversion", "変換後も入力を続ける"),
     ("SeparateKeyRoles", "変換キーの役割を分ける"),
@@ -148,6 +149,17 @@ pub(super) fn page(handle: jlong, page: jint) -> Result<Value> {
                 "レートを保存",
                 json!({"action":"currency_save"}),
             );
+            label(&mut nodes, "ローマ字の表");
+            let tables = ["Standard", "Azik"];
+            let table = settings["RomajiTable"].as_str().unwrap_or("Standard");
+            nodes.push(json!({
+                "type":"select",
+                "text":"ローマ字の表",
+                "choices":["標準","AZIK"],
+                "selected":tables.iter().position(|t| *t == table).unwrap_or(0),
+                "action":{"action":"romaji_table"},
+                "enabled":true,
+            }));
             field(
                 &mut nodes,
                 "mark",
@@ -587,6 +599,17 @@ pub(super) fn action(handle: jlong, action: Value, fields: Value) -> Result<Valu
                 None,
             )
         }
+        "romaji_table" => {
+            let table = match action["value"].as_i64() {
+                Some(0) => "Standard",
+                Some(1) => "Azik",
+                _ => return Err("ローマ字の表が正しくありません".into()),
+            };
+            (
+                json!({"op":"settings_set","name":"RomajiTable","value":table}),
+                None,
+            )
+        }
         "currency_digits" => {
             let digits = action["value"]
                 .as_i64()
@@ -810,7 +833,7 @@ mod tests {
                 .iter()
                 .filter(|n| n["type"] == "toggle")
                 .count(),
-            13
+            14
         );
         profile
             .act(
