@@ -91,3 +91,15 @@ fcitx5 iCloud iGPU AsahiLinux azooKey Hazkey Mozkey
 Benin Bhutan Botswana Bulgaria Eswatini Czechia Dominica Ghana Grenada Haiti Liberia Libya Kiribati Namibia Madagascar Palestine Panama Suriname Rwanda Tonga Uganda
 # Issue #1651 (アーティスト名)
 picco nqrse
+
+# 本家 Meltype (dictionaries/tables/propernouns.txt) の追加語
+n8n cocacola mcdonalds newyork UIKit holoX Mergify Antigravity Obsidian KonomiTV IBus Xwayland
+Codex uBlock .NET ASP.NET Node.js Vue.js Next.js Nuxt.js C++ i18n l10n g11n
+m17n p13n a11y o11y k8s e2e E2EE o2o p2p b2b b2c c2c
+m2m w3c h2o I2C I2S i3wm J2EE A2A U2F P2E m4a C4D
+Y2K k3s k9s w3m f2f D2C B2G X2Go L2TP V2X HbA1c N2O
+H2S C10K C2PA A2DP M3U m4v G2A L4D B4B F2P P2W T2I
+I2I T2V I2V G2G f4f l4l l8r word2vec seq2seq pix2pix img2img txt2img
+doc2vec wav2vec vid2vid Ozone Zenzai Karukan OpenUtau baba keke fofo jiji chokudai
+joi IME Nixpkgs Nixvim Hydra devenv nixfmt DTMer Kontakt Nexus Splice Primo
+Luau MinGW KWin iniTeX a-Shell Astra

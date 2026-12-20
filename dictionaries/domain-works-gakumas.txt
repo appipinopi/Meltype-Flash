@@ -1,0 +1,15 @@
+# Meltype 語の辞書: 学園アイドルマスター (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 学園アイドルマスターの登場人物 (#2948)。
+# 本家 Meltype の dictionaries/words/works-gakumas.txt (568878c3af815bfb5e07dedeb1aa46ed461eaeca) を tools/convert-upstream-word-dictionaries.py で変換した。
+# 形式: 読み<Tab>表記<Tab>表記 …。読みの先頭が + の行は RARE でない読みで、ふだんの候補として出る。
+# + の無い行は RARE の読み (MISSPELLED も含む) で、ひらがな・カタカナの後ろに出る。
++はたやみすず	秦谷美鈴
++すみか	清夏
++りなみ	莉波
++ひめさきりなみ	姫崎莉波
++うめ	佑芽
++はなみうめ	花海佑芽
++せな	星南
++かなえ	香名江
++ひわたりかなえ	氷渡香名江
