@@ -18,6 +18,8 @@ const DANGLING_SOKUON_COST: f64 = UNKNOWN_KANA_COST - LIGHT_KANA_COST;
 const KNOWN_ENGLISH_COST: f64 = 1.0;
 const UNKNOWN_LETTER_COST: f64 = 1.5;
 const NAME_LETTER_COST: f64 = 0.5;
+// 名前の頭で切って日本語を続ける道への重み (上流 LinkWeights.NameSplit)。
+const NAME_SPLIT_COST: f64 = 3.0;
 const TECH_ENGLISH_BOOST: f64 = 0.8;
 
 // Technical words that are commonly mixed into Japanese sentences. They are
@@ -606,11 +608,18 @@ fn has_prefix(words: &[String], value: &str) -> bool {
     words.get(index).is_some_and(|word| word.starts_with(value))
 }
 
-fn common_has_prefix(value: &str) -> bool {
+/// よく使う語・カタカナ語・固有名詞・定型文の頭か。候補に漢字がある読みを
+/// 軽い日本語の語にするのはこの範囲だけにする (readings-rare.txt の頭で
+/// 広げた区間まで軽くすると、AIga の あいが が AI + が に勝ってしまう)。
+fn light_has_prefix(value: &str) -> bool {
     packed_words::common_has_prefix(value)
         || has_prefix(sorted_katakana(), value)
         || has_prefix(sorted_brands(), value)
         || has_prefix(sorted_phrases(), value)
+}
+
+fn common_has_prefix(value: &str) -> bool {
+    light_has_prefix(value) || packed_words::rare_has_prefix(value)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -672,6 +681,9 @@ struct Edge {
     kana: String,
     particle: bool,
     letters: bool,
+    // 大文字で始まる名前らしい英字の区間 (Takahashi)。後ろに日本語を続けると
+    // 名前の頭で切った道として重くする。
+    name: bool,
 }
 
 #[derive(Clone)]
@@ -841,7 +853,7 @@ impl Dictionary {
                             english_sentence,
                         );
                     }
-                    if let Some(cost) = self.english_edge(span, learned_english) {
+                    if let Some((cost, name)) = self.english_edge(span, learned_english) {
                         offer_edge(
                             &mut best,
                             next,
@@ -852,6 +864,7 @@ impl Dictionary {
                                 start: offsets[index],
                                 end: offsets[next],
                                 english: true,
+                                name,
                                 ..Edge::default()
                             },
                             cost,
@@ -1077,7 +1090,7 @@ impl Dictionary {
                         );
                     }
                     if raw_span.bytes().all(|b| b.is_ascii_alphabetic()) {
-                        if let Some(cost) = self.english_edge(raw_span, learned_english) {
+                        if let Some((cost, name)) = self.english_edge(raw_span, learned_english) {
                             offer_edge(
                                 &mut best,
                                 next,
@@ -1088,6 +1101,7 @@ impl Dictionary {
                                     start: raw_offsets[index],
                                     end: raw_offsets[next],
                                     english: true,
+                                    name,
                                     ..Edge::default()
                                 },
                                 cost,
@@ -1192,12 +1206,17 @@ impl Dictionary {
         let phrase = phrase_readings().contains(kana);
         let user = user_dictionary.contains_key(kana);
         let katakana = katakana_readings().contains(kana) || brand_readings().contains(kana);
+        // 上流 ReadingLattice.JapaneseEdge の順: よく使う語 → ユーザー辞書 →
+        // カタカナ語 → よく使う語でない語 (readings-rare.txt、2.5 / 2.9)。
+        // 候補に漢字があるだけの読みは、まれな読みより軽くしない。
         let cost = if particle || user {
             0.8
-        } else if known || phrase {
-            JAPANESE_WORD_COST
         } else if katakana {
             KATAKANA_WORD_COST
+        } else if let Some(cost) = packed_words::rare_word_cost(kana) {
+            cost
+        } else if (known && light_has_prefix(kana)) || phrase {
+            JAPANESE_WORD_COST
         } else if kana.chars().count() == 1 {
             1.5
         } else {
@@ -1264,6 +1283,18 @@ impl Dictionary {
                                 output.push_str(&raw[at..number_end]);
                                 output.push_str(counter);
                                 at = unit_end;
+                                continue;
+                            }
+                            // 数字の直後の助数詞 (30pungo の ぷん・1ponn の ぽん) は
+                            // 日本語の語として読む (counters.txt、上流
+                            // ReadingLattice の数字直後の助数詞と同じ扱い)。
+                            // 一番長い助数詞の読みまでをかなにし、残りは続けて判定する。
+                            if let Some((prefix_end, kana)) =
+                                counter_prefix(&raw[number_end..unit_end])
+                            {
+                                output.push_str(&raw[at..number_end]);
+                                output.push_str(&kana);
+                                at = number_end + prefix_end;
                                 continue;
                             }
                         }
@@ -1372,6 +1403,11 @@ impl Dictionary {
         {
             return None;
         }
+        // 大文字で始めて打った日本人名 (Takahashi・Sato) は、日本語の語にせず
+        // 1 つの英語の語にする (上流 WordJudge.IsJapaneseName)。
+        if is_name_spelling(span) && packed_words::is_name_reading(&kana) {
+            return None;
+        }
         let particle = is_noun_particle(&kana);
         if let Some(cost) = packed_words::common_word_cost(&kana) {
             return Some((kana, cost, particle));
@@ -1385,12 +1421,15 @@ impl Dictionary {
         let phrase = phrase_readings().contains(&kana);
         let user = user_dictionary.contains_key(&kana);
         let katakana = katakana_readings().contains(&kana) || brand_readings().contains(&kana);
+        // 上流 ReadingLattice.JapaneseEdge の順 (japanese_edge_kana と同じ)。
         let cost = if particle || user {
             0.8
-        } else if known || phrase {
-            JAPANESE_WORD_COST
         } else if katakana {
             KATAKANA_WORD_COST
+        } else if let Some(cost) = packed_words::rare_word_cost(&kana) {
+            cost
+        } else if (known && light_has_prefix(&kana)) || phrase {
+            JAPANESE_WORD_COST
         } else if kana.chars().count() == 1 {
             // RomajiTypoCorrector.WordCost: a one-character Japanese word.
             1.5
@@ -1413,11 +1452,16 @@ impl Dictionary {
         Some((kana.clone(), JAPANESE_WORD_COST, is_noun_particle(&kana)))
     }
 
-    fn english_edge(&self, span: &str, learned_english: &BTreeMap<String, bool>) -> Option<f64> {
+    /// 英語の区間の重みと、名前らしい綴りか (大文字 + 小文字)。
+    fn english_edge(
+        &self,
+        span: &str,
+        learned_english: &BTreeMap<String, bool>,
+    ) -> Option<(f64, bool)> {
         // Short all-uppercase tokens are acronyms (AI, IT, UI, SNS, API).
         // Prefer them over a Japanese reading such as あい.
         if span.chars().count() <= 4 && span.chars().all(|c| c.is_ascii_uppercase()) {
-            return Some(0.4);
+            return Some((0.4, false));
         }
         let lower = span.to_ascii_lowercase();
         let learned = learned_english.get(&lower).copied();
@@ -1438,7 +1482,17 @@ impl Dictionary {
                 return None;
             }
             let _ = rest_lower;
-            return Some(NAME_LETTER_COST * span.chars().count() as f64);
+            // 日本人名 (Takahashi) は長さによらず知っている英単語と同じ重みに
+            // する。小文字 1 文字ごとの重みでは、長い名前ほど頭で切って
+            // 日本語を続けた道 (T|赤橋) が軽くなる (上流 UnknownWordEdge)。
+            let name = is_name_spelling(span);
+            if name {
+                let kana = romaji::hiragana(&lower, true);
+                if is_kana_text(&kana) && packed_words::is_name_reading(&kana) {
+                    return Some((KNOWN_ENGLISH_COST, true));
+                }
+            }
+            return Some((NAME_LETTER_COST * span.chars().count() as f64, name));
         }
         if !known && !upper {
             // An unknown sequence that is completely romaji-readable is
@@ -1449,21 +1503,41 @@ impl Dictionary {
             }
         }
         if known {
-            Some(if learned == Some(true) || self.spell_word(&lower) {
-                0.6
-            } else if TECH_ENGLISH.contains(&lower.as_str()) {
-                TECH_ENGLISH_BOOST
-            } else if self.is_readable_english(&lower) {
-                0.7
-            } else {
-                KNOWN_ENGLISH_COST
-            })
+            Some((
+                if learned == Some(true) || self.spell_word(&lower) {
+                    0.6
+                } else if TECH_ENGLISH.contains(&lower.as_str()) {
+                    TECH_ENGLISH_BOOST
+                } else if self.is_readable_english(&lower) {
+                    0.7
+                } else {
+                    KNOWN_ENGLISH_COST
+                },
+                false,
+            ))
         } else if span.chars().count() >= 3 {
-            Some(UNKNOWN_LETTER_COST * span.chars().count() as f64)
+            Some((UNKNOWN_LETTER_COST * span.chars().count() as f64, false))
         } else {
             None
         }
     }
+}
+
+/// 大文字 1 文字の後ろが小文字だけの 3 文字以上の綴り (Takahashi・Tanaka)。
+fn is_name_spelling(span: &str) -> bool {
+    let mut chars = span.chars();
+    span.chars().count() >= 3
+        && chars.next().is_some_and(|c| c.is_ascii_uppercase())
+        && chars.all(|c| c.is_ascii_lowercase())
+}
+
+/// 英字の並びの頭にある助数詞の読み (pun → ぷん)。一番長いものを返す。
+fn counter_prefix(letters: &str) -> Option<(usize, String)> {
+    let lower = letters.to_ascii_lowercase();
+    (1..=lower.len()).rev().find_map(|end| {
+        let kana = romaji::hiragana(&lower[..end], true);
+        (is_kana_text(&kana) && packed_words::is_counter(&kana)).then_some((end, kana))
+    })
 }
 
 fn english_sentence(before: &str) -> bool {
@@ -1557,6 +1631,19 @@ fn offer_edge(
     };
     let spelled = if japanese {
         SPELLED_SOKUON_COST * spelled_sokuons(text, edge.start, edge.end)
+    } else {
+        0.0
+    };
+    // 名前の頭で切って日本語を続ける道 (Ai|かわ) を重くする。付属語が
+    // 続く場合 (Takahashi|さん のような区切り) は除く。
+    let name_split = if japanese
+        && !edge.particle
+        && from.edge.name
+        && from.edge.end == edge.start
+        && edge.start < text.len()
+        && text.as_bytes()[edge.start].is_ascii_lowercase()
+    {
+        NAME_SPLIT_COST
     } else {
         0.0
     };
@@ -1654,7 +1741,7 @@ fn offer_edge(
         )
     };
     let next_key = next.key();
-    let total = from.cost + step + sokuon;
+    let total = from.cost + step + sokuon + name_split;
     let slot = &mut best[position][next_key];
     if slot.as_ref().is_none_or(|node| total < node.cost) {
         *slot = Some(Node {

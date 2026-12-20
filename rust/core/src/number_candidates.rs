@@ -110,6 +110,71 @@ pub fn era_to_year(reading: &str) -> Option<Vec<String>> {
     }
     None
 }
+/// 西暦と和暦を換算し、年だけが分かるときは誕生日の前後の年齢を出す。
+/// 改元の年は前後 2 つの元号に属する (2019ねん → 令和元年・平成31年)。
+pub fn era_candidates(reading: &str, current_year: i32) -> Option<Vec<String>> {
+    const ERAS: [(&str, &str, i32); 5] = [
+        ("めいじ", "明治", 1868),
+        ("たいしょう", "大正", 1912),
+        ("しょうわ", "昭和", 1926),
+        ("へいせい", "平成", 1989),
+        ("れいわ", "令和", 2019),
+    ];
+    let text = half_digits(reading.strip_suffix('\n').unwrap_or(reading));
+    let body = text.strip_suffix("ねん")?;
+    let (era_index, digits) = match ERAS.iter().position(|(name, _, _)| body.starts_with(name)) {
+        Some(index) => (Some(index), &body[ERAS[index].0.len()..]),
+        None => (None, body),
+    };
+    let number = if digits == "がん" {
+        1
+    } else {
+        if digits.is_empty() || digits.len() > 4 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        digits.parse::<i32>().ok()?
+    };
+    if number == 0 {
+        return None;
+    }
+    let mut result = Vec::new();
+    let year = if let Some(index) = era_index {
+        let year = number + ERAS[index].2 - 1;
+        if index + 1 < ERAS.len() && year > ERAS[index + 1].2 {
+            return None;
+        }
+        result.push(format!("{year}年"));
+        year
+    } else {
+        if digits == "がん" || number < ERAS[0].2 {
+            return None;
+        }
+        // 年末の元号を先に出す
+        for index in (0..ERAS.len()).rev() {
+            let (_, name, start) = ERAS[index];
+            if start <= number && (index + 1 == ERAS.len() || number <= ERAS[index + 1].2) {
+                result.push(format!(
+                    "{name}{}年",
+                    if number == start {
+                        "元".to_owned()
+                    } else {
+                        (number - start + 1).to_string()
+                    }
+                ));
+            }
+        }
+        number
+    };
+    let age = current_year - year;
+    if (0..=150).contains(&age) {
+        result.push(if age > 0 {
+            format!("今年{age}歳（{}〜{age}歳）", age - 1)
+        } else {
+            "今年0歳".to_owned()
+        });
+    }
+    Some(result)
+}
 pub fn traditional_units(reading: &str) -> Option<Vec<String>> {
     let text = half_digits(reading.strip_suffix('\n').unwrap_or(reading));
     for (reading, unit, size, metric) in [
@@ -125,6 +190,16 @@ pub fn traditional_units(reading: &str) -> Option<Vec<String>> {
         ("もんめ", "匁", 3.75, "g"),
         ("きん", "斤", 600., "g"),
         ("りょう", "両", 37.5, "g"),
+        // ヤード・ポンド法。ガロンは米国のガロン。ぽんど は通貨のポンドと同じ読みなので、
+        // 通貨の候補と重さの候補が両方並ぶ。
+        ("いんち", "in", 2.54, "cm"),
+        ("ふぃーと", "ft", 30.48, "cm"),
+        ("やーど", "yd", 91.44, "cm"),
+        ("まいる", "mi", 1.609344, "km"),
+        ("おんす", "oz", 28.349523125, "g"),
+        ("ぱうんど", "lb", 0.45359237, "kg"),
+        ("ぽんど", "lb", 0.45359237, "kg"),
+        ("がろん", "gal", 3.785411784, "L"),
     ] {
         if let Some(n) = text.strip_suffix(reading) {
             let (whole, fraction) = n.split_once('.').map_or((n, None), |(a, b)| (a, Some(b)));
@@ -135,7 +210,8 @@ pub fn traditional_units(reading: &str) -> Option<Vec<String>> {
                     f.is_empty() || f.len() > 3 || !f.bytes().all(|b| b.is_ascii_digit())
                 })
             {
-                return None;
+                // ふぃーと の「と」のように、短い単位の読みで終わる長い単位がある。
+                continue;
             }
             let value = n.parse::<f64>().ok()? * size;
             let value = if value >= 100. {
@@ -185,4 +261,52 @@ pub fn clipboard_line(text: &str) -> Option<String> {
     let text = text.trim();
     (!text.is_empty() && text.encode_utf16().count() <= 200 && !text.chars().any(char::is_control))
         .then(|| text.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn era_candidates_convert_both_ways_and_offer_age() {
+        assert_eq!(
+            era_candidates("2026ねん", 2026).unwrap(),
+            ["令和8年", "今年0歳"]
+        );
+        assert_eq!(
+            era_candidates("2019ねん", 2026).unwrap(),
+            ["令和元年", "平成31年", "今年7歳（6〜7歳）"]
+        );
+        assert_eq!(
+            era_candidates("1989ねん", 2026).unwrap(),
+            ["平成元年", "昭和64年", "今年37歳（36〜37歳）"]
+        );
+        assert_eq!(
+            era_candidates("れいわ8ねん", 2026).unwrap(),
+            ["2026年", "今年0歳"]
+        );
+        assert_eq!(
+            era_candidates("へいせいがんねん", 2026).unwrap(),
+            ["1989年", "今年37歳（36〜37歳）"]
+        );
+        assert_eq!(era_candidates("へいせい32ねん", 2026), None);
+        assert_eq!(era_candidates("1867ねん", 2026), None);
+        assert_eq!(era_candidates("がんねん", 2026), None);
+        assert_eq!(era_candidates("2026", 2026), None);
+    }
+
+    #[test]
+    fn imperial_units_convert_to_metric() {
+        assert_eq!(
+            traditional_units("1ふぃーと").unwrap(),
+            ["1ft", "約30.48cm"]
+        );
+        assert_eq!(traditional_units("3まいる").unwrap(), ["3mi", "約4.83km"]);
+        assert_eq!(traditional_units("1ぽんど").unwrap(), ["1lb", "約0.45kg"]);
+        assert_eq!(traditional_units("2いんち").unwrap(), ["2in", "約5.08cm"]);
+        assert_eq!(traditional_units("1がろん").unwrap(), ["1gal", "約3.79L"]);
+        // 尺貫法の従来の候補は変わらない
+        assert_eq!(traditional_units("3しゃく").unwrap(), ["3尺", "約90.91cm"]);
+        assert_eq!(traditional_units("1と").unwrap(), ["1斗", "約18.04L"]);
+    }
 }

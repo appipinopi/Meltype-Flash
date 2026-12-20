@@ -58,8 +58,31 @@ impl Sources {
                     crate::system_data::text("candidates.txt"),
                     crate::system_data::text("loanwords.txt"),
                     crate::system_data::text("brands.txt"),
+                    // 敬語の候補 (いう → おっしゃる・申す)。タブ区切りも add_words で読める
+                    crate::system_data::text("keigo-words.txt"),
                 ] {
                     source.add_words(text);
+                }
+                // 分野の辞書のうち、本家で RARE でない読み (行頭が + の行。一般の語・社名・
+                // 記号など) は、ひらがな・カタカナより前に候補に出す。RARE の読みは
+                // Dictionary::domain_words がひらがな・カタカナの後ろに出すので、ここでは読まない。
+                for name in crate::system_data::domain_names() {
+                    for line in crate::system_data::text(name).lines() {
+                        let Some(line) = line.strip_prefix('+') else {
+                            continue;
+                        };
+                        let mut fields = line.split('\t');
+                        if let Some(reading) = fields.next() {
+                            add(
+                                &mut source.words,
+                                reading,
+                                fields
+                                    .map(str::trim)
+                                    .filter(|word| !word.is_empty())
+                                    .map(str::to_owned),
+                            );
+                        }
+                    }
                 }
                 for text in [
                     crate::system_data::text("emoji.txt"),
@@ -302,7 +325,12 @@ impl Sources {
         timezone: &str,
         currency: &crate::currency::Currency,
     ) -> Vec<String> {
-        let mut words = lookup(&self.words, reading);
+        let mut words = crate::plugin::candidates(reading);
+        for word in lookup(&self.words, reading) {
+            if !words.contains(&word) {
+                words.push(word);
+            }
+        }
         let katakana = crate::romaji::katakana(reading);
         words.extend([
             reading.into(),
@@ -315,10 +343,22 @@ impl Sources {
             timezone,
         ));
         words.extend(currency.candidates(reading));
+        // 物質名・元素名・証券コードの候補 (化学式・元素記号・社名) は、ふだんの候補の後ろに足す。
+        for word in crate::dictionary::utility_dictionary_candidates(reading) {
+            if !words.contains(&word) {
+                words.push(word);
+            }
+        }
         words.extend(self.emoji(reading));
         words
     }
     pub fn emoji(&self, reading: &str) -> Vec<String> {
-        lookup(&self.emoji, reading).into_iter().rev().collect()
+        let mut words: Vec<String> = lookup(&self.emoji, reading).into_iter().rev().collect();
+        for word in crate::plugin::emoji(reading) {
+            if !words.contains(&word) {
+                words.push(word);
+            }
+        }
+        words
     }
 }
