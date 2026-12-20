@@ -488,6 +488,15 @@ impl Linguistics {
                 result.push(word);
             }
         }
+        // プラグインの定型句は、同梱のあいさつの後ろに並べる。
+        for word in crate::plugin::snippets(reading) {
+            if result.len() == 5 {
+                break;
+            }
+            if !result.contains(&word) {
+                result.push(word);
+            }
+        }
         result
     }
     pub fn words(&self, reading: &str) -> Vec<String> {

@@ -426,7 +426,11 @@ impl Session {
     #[cfg(feature = "filesystem")]
     pub fn reload(&mut self) -> std::io::Result<()> {
         if let Some(store) = &self.store {
-            self.settings = store.settings()?.for_app(&self.process);
+            let settings = store.settings()?;
+            if self.raw.is_empty() {
+                crate::plugin::configure(&settings, &store.directory.join("plugins"));
+            }
+            self.settings = settings.for_app(&self.process);
             self.state = store.load()?;
             self.hook_session.set_model(self.state.prefix_model.clone());
             self.preferences = self.state.preferences.clone();
@@ -2118,8 +2122,11 @@ impl Session {
             );
             candidates.extend(Linguistics::bundled().words(&reading));
             candidates.extend(self.clipboard_candidates(&reading));
-            if let Some(context) =
-                Linguistics::bundled().context(&reading, &format!("{}{}", self.before, self.after))
+            if let Some(context) = Linguistics::bundled()
+                .context(&reading, &format!("{}{}", self.before, self.after))
+                .or_else(|| {
+                    crate::plugin::context(&reading, &format!("{}{}", self.before, self.after))
+                })
             {
                 candidates.insert(0, context);
             }
@@ -2481,6 +2488,7 @@ impl Session {
                 if let Some(context) = self
                     .candidate_sources
                     .context(&clause.reading, &surrounding)
+                    .or_else(|| crate::plugin::context(&clause.reading, &surrounding))
                 {
                     values.insert(0, context);
                 }
@@ -2492,6 +2500,7 @@ impl Session {
                         .candidate_sources
                         .context(&clause.reading, &surrounding)
                         .is_none()
+                    && crate::plugin::context(&clause.reading, &surrounding).is_none()
                     && values.first().is_some_and(|text| {
                         !text.is_empty() && !text.chars().any(char::is_alphanumeric)
                     })
@@ -2570,10 +2579,11 @@ impl Session {
             values.extend(emoji);
             let has_preference = self.preferences.selected.contains_key(&clause.reading)
                 || !self.external_converter_only
-                    && self
+                    && (self
                         .candidate_sources
                         .context(&clause.reading, &surrounding)
-                        .is_some();
+                        .is_some()
+                        || crate::plugin::context(&clause.reading, &surrounding).is_some());
             let particle = [
                 "は", "が", "を", "に", "で", "と", "も", "へ", "の", "や", "か", "から", "まで",
                 "より",

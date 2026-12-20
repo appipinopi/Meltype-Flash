@@ -457,6 +457,25 @@ public sealed class Settings
      Description("Meltype を有効・一時停止にしたときなどに、画面の右下に通知を出します (Windows の通知の音も鳴ります)。OFF にすると通知も音も出しません。")]
     public bool ShowNotifications { get; set; } = true;
 
+    [Category("1. 全般"), DisplayName("プラグインを使う"),
+     Description("同梱プラグインとプロファイルの plugins フォルダーのプラグイン (JSON の拡張パック) を読み、変換の候補・絵文字・定型句・文脈・辞書・AIモデル・設定を足します。プラグインはコードを実行できません。既定はオフです。")]
+    public bool PluginsEnabled { get; set; }
+
+    [Category("1. 全般"), DisplayName("プラグインのフォルダー"),
+     Description("空ならプロファイルの plugins フォルダーを使います。別のフォルダーのプラグインを使うときに指定します。")]
+    public string PluginDirectory { get; set; } = "";
+
+    [Category("1. 全般"), DisplayName("使わないプラグイン"),
+     Description("フォルダーに置いたまま使わないプラグインの id を、カンマで区切って書きます (meltype.kaomoji, sample.weather)。")]
+    public string PluginDisabled { get; set; } = "";
+
+    /// <summary>
+    /// プラグインが足した設定や、将来の版の設定など、C#側にプロパティが無い項目。
+    /// config.json の一番上にそのまま残し、保存し直しても消さない。
+    /// </summary>
+    [Browsable(false), JsonExtensionData]
+    public Dictionary<string, JsonElement> AdditionalSettings { get; set; } = [];
+
     [Category("9. 更新"), DisplayName("自動で更新する"),
      Description("新しい版が公開されたら自動でダウンロードし、次に Meltype を起動したとき (Windows にサインインしたとき) に更新します。トレイの「更新して再起動」で今すぐ更新もできます。設定・学習データはそのまま残ります。")]
     public bool AutoUpdate { get; set; } = true;
@@ -858,6 +877,8 @@ public sealed class Settings
         copy.AppRules = AppRules.Select(r => new AppRule { Process = r.Process, Enabled = r.Enabled, Profile = r.Profile, Kind = r.Kind }).ToList();
         copy.AppKinds = AppKinds.Select(k => k.Clone()).ToList();
         copy.Profiles = (Profiles ?? []).Select(p => p.Clone()).ToList();
+        copy.AdditionalSettings = (AdditionalSettings ?? []).ToDictionary(
+            pair => pair.Key, pair => pair.Value.Clone());
         return copy;
     }
 
@@ -872,6 +893,9 @@ public sealed class Settings
         if (!Enum.IsDefined(InputStyle)) InputStyle = InputStyle.Romaji;
         AppRules ??= [];
         AppKinds ??= [];
+        PluginDirectory ??= "";
+        PluginDisabled ??= "";
+        AdditionalSettings ??= [];
         AppRules.RemoveAll(r => r is null || string.IsNullOrWhiteSpace(r.Process));
         // プロファイル: 名前の無いもの・同じ名前のものは除き、使っているプロファイルは必ず一覧にある
         Profiles ??= [];

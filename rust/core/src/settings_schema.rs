@@ -44,7 +44,7 @@ pub fn metadata() -> &'static Value {
         data["fields"].as_array_mut().unwrap().push(json!({"key":"CurrencyDecimals","type":"Integer","category":"14. 通貨","label":"換算した額の小数の桁","description":"換算した額を小数第何位まで書くか (0〜4。既定は 1)。固定・自動・手入力のどれでも同じ桁数で書きます。0 にすると 1 の位まで (15,923 → 2万円)、4 にすると 1.5924万円 のように書きます。"}));
         data["fields"].as_array_mut().unwrap().push(json!({"key":"CurrencyManualRates","type":"String","category":"14. 通貨","label":"手入力のレート","description":"1 単位あたりの円。数値だけなら米ドル (150 と書くと 1 ドル=150 円)、通貨コードを書くとその通貨 (USD 150、EUR=170、GBP:200)。カンマ・セミコロン・改行で区切って複数書けます。"}));
   // プラグイン (変換の拡張パック)。JSON だけを読み、コードは実行しない。既定は無効。
-  data["fields"].as_array_mut().unwrap().push(json!({"key":"PluginsEnabled","type":"Boolean","category":"1. 全般","label":"プラグインを使う","description":"プロファイルの plugins フォルダーのプラグイン (JSON の拡張パック) を読み、変換の候補・絵文字・定型句・文脈を足します。プラグインはコードを実行できません。既定はオフです。有効にすると、次に Meltype を起動したときから使います。"}));
+  data["fields"].as_array_mut().unwrap().push(json!({"key":"PluginsEnabled","type":"Boolean","category":"1. 全般","label":"プラグインを使う","description":"プロファイルの plugins フォルダーのプラグイン (JSON の拡張パック) を読み、変換の候補・絵文字・定型句・文脈・辞書・AIモデル・設定を足します。プラグインはコードを実行できません。既定はオフです。設定画面のプラグイン一覧でも切り替えられます。"}));
   data["fields"].as_array_mut().unwrap().push(json!({"key":"PluginDirectory","type":"String","category":"1. 全般","label":"プラグインのフォルダー","description":"空のときはプロファイルの plugins フォルダーを読みます。別のフォルダーに置いたプラグインを使うときに書きます。"}));
   data["fields"].as_array_mut().unwrap().push(json!({"key":"PluginDisabled","type":"String","category":"1. 全般","label":"使わないプラグイン","description":"plugins フォルダーに置いたまま使わないプラグインの id をカンマで区切って書きます (例: example.kaomoji, sample.weather)。"}));
         data
@@ -99,7 +99,29 @@ pub fn schema() -> Value {
         .into_iter()
         .filter(|m| *m != crate::ai_model::AiModel::None)
     {
-        properties.insert(crate::ai_catalog::key(family).into(), json!({"type":"string", "enum":crate::ai_catalog::models().iter().filter(|m| m.family == family.value()).map(|m| &m.id).collect::<Vec<_>>()}));
+        properties.insert(crate::ai_catalog::key(family).into(), json!({"type":"string", "enum":crate::ai_catalog::all_models().iter().filter(|m| m.family == family.value()).map(|m| m.id.clone()).collect::<Vec<_>>()}));
+    }
+    for spec in crate::plugin::setting_specs() {
+        let mut property = json!({
+            "title": spec.label,
+            "description": spec.description,
+            "default": spec.default,
+        });
+        property["type"] = match spec.kind.as_str() {
+            "Boolean" => json!("boolean"),
+            "Integer" => json!("integer"),
+            _ => json!("string"),
+        };
+        if spec.kind == "Choice" {
+            property["enum"] = json!(spec.choices);
+        }
+        if let Some(minimum) = spec.minimum {
+            property["minimum"] = json!(minimum);
+        }
+        if let Some(maximum) = spec.maximum {
+            property["maximum"] = json!(maximum);
+        }
+        properties.insert(spec.key.clone(), property);
     }
     json!({
         "$schema":"https://json-schema.org/draft/2020-12/schema",

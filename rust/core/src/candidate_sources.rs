@@ -302,7 +302,12 @@ impl Sources {
         timezone: &str,
         currency: &crate::currency::Currency,
     ) -> Vec<String> {
-        let mut words = lookup(&self.words, reading);
+        let mut words = crate::plugin::candidates(reading);
+        for word in lookup(&self.words, reading) {
+            if !words.contains(&word) {
+                words.push(word);
+            }
+        }
         let katakana = crate::romaji::katakana(reading);
         words.extend([
             reading.into(),
@@ -319,6 +324,12 @@ impl Sources {
         words
     }
     pub fn emoji(&self, reading: &str) -> Vec<String> {
-        lookup(&self.emoji, reading).into_iter().rev().collect()
+        let mut words: Vec<String> = lookup(&self.emoji, reading).into_iter().rev().collect();
+        for word in crate::plugin::emoji(reading) {
+            if !words.contains(&word) {
+                words.push(word);
+            }
+        }
+        words
     }
 }
