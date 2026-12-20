@@ -15,7 +15,7 @@ public final class SettingsHost {
         Path root=Files.createTempDirectory("meltype-jni-settings-");long session=Native.create(root.toString());
         try {
             check(session!=0,"session");
-            for(int page=0;page<6;page++) {
+            for(int page=0;page<7;page++) {
                 String result=Native.settingsPage(session,page);check(result.contains("\"nodes\":[")&&!result.contains("\"error\":"),result);
             }
             String page=Native.settingsPage(session,0);check(page.split("\"type\":\"toggle\"",-1).length-1==13,"13 existing controls");
@@ -43,8 +43,8 @@ public final class SettingsHost {
             check(action(session,"{\"action\":\"pick\",\"operation\":\"backup_restore\"}","{}").contains("\"output\":false"),"restore opens input document");
             for(String input:new String[]{"broken","{\"action\":\"dictionary_add\"}","{\"action\":\"unknown\"}"})
                 check(Native.settingsAction(session,input,"{}").contains("\"error\":"),"invalid operation rejected");
-            check(Native.settingsPage(session,6).contains("\"error\":"),"invalid page rejected");
-            System.out.println("Android JNI settings: six page models, 13 controls, Unicode actions, separate-session persistence, confirmation/document plans and malformed input passed (framework rendering tested separately)");
+            check(Native.settingsPage(session,7).contains("\"error\":"),"invalid page rejected");
+            System.out.println("Android JNI settings: seven page models, 13 controls, Unicode actions, separate-session persistence, confirmation/document plans and malformed input passed (framework rendering tested separately)");
         } finally {
             Native.destroy(session);
             try(var paths=Files.walk(root)){for(Path path:paths.sorted(java.util.Comparator.reverseOrder()).toList())Files.delete(path);}
