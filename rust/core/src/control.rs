@@ -167,17 +167,42 @@ pub fn execute(store: &Store, r: &Value) -> io::Result<Value> {
         "dictionary_set" => {
             let reading = user_dictionary::hiragana(field(r, "reading")?.trim());
             let word = field(r, "word")?.trim();
-            if !user_dictionary::valid(&reading, word) {
-                return Err(io::Error::other("invalid reading or word"));
+            // 分類 (#2426・#2484)。省略したら今の分類のまま、空文字なら分類なし。
+            let category = r["category"].as_str();
+            if !user_dictionary::valid(&reading, word)
+                || category.is_some_and(|c| !user_dictionary::valid_label(c.trim()))
+            {
+                return Err(io::Error::other("invalid reading, word or category"));
             }
             store.update(|s| {
-                let entries = s.preferences.user_dictionary.entry(reading).or_default();
+                let entries = s
+                    .preferences
+                    .user_dictionary
+                    .entry(reading.clone())
+                    .or_default();
                 if !entries.iter().any(|w| w == word) {
                     entries.insert(0, word.into());
+                }
+                if let Some(category) = category {
+                    user_dictionary::set_category(
+                        &mut s.preferences.user_dictionary_categories,
+                        &reading,
+                        word,
+                        category,
+                    );
                 }
                 Ok(())
             })?;
             Ok(json!({"saved":true}))
+        }
+        "dictionary_categories" => {
+            let state = store.load()?;
+            Ok(json!({
+                "categories": user_dictionary::categories(
+                    state.preferences.user_dictionary_categories.values().map(String::as_str),
+                ),
+                "words": state.preferences.user_dictionary_categories,
+            }))
         }
         "dictionary_remove" => {
             let reading = field(r, "reading")?;
@@ -187,8 +212,15 @@ pub fn execute(store: &Store, r: &Value) -> io::Result<Value> {
                     if let Some(words) = s.preferences.user_dictionary.get_mut(reading) {
                         words.retain(|w| w != word);
                     }
+                    s.preferences
+                        .user_dictionary_categories
+                        .remove(&user_dictionary::category_key(reading, word));
                 } else {
                     s.preferences.user_dictionary.remove(reading);
+                    let prefix = format!("{reading}\t");
+                    s.preferences
+                        .user_dictionary_categories
+                        .retain(|key, _| !key.starts_with(&prefix));
                 }
                 Ok(())
             })?;
@@ -198,11 +230,23 @@ pub fn execute(store: &Store, r: &Value) -> io::Result<Value> {
             let import = user_dictionary::parse(&std::fs::read(field(r, "path")?)?)?;
             let count = store.update(|s| {
                 let mut count = 0;
-                for (reading, word) in import.words {
-                    let entries = s.preferences.user_dictionary.entry(reading).or_default();
-                    if !entries.contains(&word) {
-                        entries.insert(0, word);
+                for entry in import.entries {
+                    let entries = s
+                        .preferences
+                        .user_dictionary
+                        .entry(entry.reading.clone())
+                        .or_default();
+                    if !entries.contains(&entry.word) {
+                        entries.insert(0, entry.word.clone());
                         count += 1;
+                    }
+                    if !entry.category.is_empty() {
+                        user_dictionary::set_category(
+                            &mut s.preferences.user_dictionary_categories,
+                            &entry.reading,
+                            &entry.word,
+                            &entry.category,
+                        );
                     }
                 }
                 Ok(count)

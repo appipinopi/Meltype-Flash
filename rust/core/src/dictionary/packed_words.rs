@@ -320,7 +320,7 @@ fn common() -> &'static Common {
             crate::system_data::text("readings-extra.txt")
         );
         let readings = PackedWordSet::from_lines(&text, true);
-        let forms = build_forms(&text, &readings);
+        let forms = build_forms(&text, &readings, true, 0);
         Common { readings, forms }
     })
 }
@@ -335,6 +335,89 @@ pub(crate) fn common_has_prefix(kana: &str) -> bool {
     common.readings.has_prefix(kana) || common.forms.has_prefix(kana)
 }
 
+/// よく使う語でない語の読み (readings-rare.txt)。日英の区切りだけで使う。
+/// 重みは上流 ReadingLattice の RareWordCost / ShortRareWordCost と同じ:
+/// 5 文字以上は 2.5、4 文字以下 (活用形も含む) は 2.9。
+struct Rare {
+    readings: PackedWordSet,
+    forms: PackedWordSet,
+}
+
+fn rare() -> &'static Rare {
+    static RARE: OnceLock<Rare> = OnceLock::new();
+    RARE.get_or_init(|| {
+        let text = crate::system_data::text("readings-rare.txt");
+        let readings = PackedWordSet::from_lines(text, true);
+        // 上流 JapaneseLexicon.RareConjugation と同じく、2 文字以下の活用形は作らない
+        // (くべる → くべ = cube を日本語の語にしない)。
+        let forms = build_forms(text, &readings, false, 3);
+        Rare { readings, forms }
+    })
+}
+
+pub(crate) fn rare_word_cost(kana: &str) -> Option<f64> {
+    let rare = rare();
+    (rare.readings.contains(kana) || rare.forms.contains(kana)).then(|| {
+        if kana.chars().count() < 5 {
+            2.9
+        } else {
+            2.5
+        }
+    })
+}
+
+pub(crate) fn rare_has_prefix(kana: &str) -> bool {
+    let rare = rare();
+    rare.readings.has_prefix(kana) || rare.forms.has_prefix(kana)
+}
+
+/// 日本人の姓・名の読み (names.txt)。長音を除いた形 (さとう → さと) で持つ。
+/// ヘボン式のローマ字は長音を書かない (Sato・Ono・Yuki) ため、打った綴りの
+/// 読みも同じ形にして比べる (上流 CommonReadings.WithoutLongVowels)。
+fn names() -> &'static PackedWordSet {
+    static NAMES: OnceLock<PackedWordSet> = OnceLock::new();
+    NAMES.get_or_init(|| {
+        PackedWordSet::from_words(
+            crate::system_data::text("names.txt")
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty() && !line.starts_with('#'))
+                .map(without_long_vowels)
+                .collect(),
+        )
+    })
+}
+
+fn without_long_vowels(kana: &str) -> String {
+    let mut result = String::with_capacity(kana.len());
+    for c in kana.chars() {
+        let previous = result.chars().next_back().unwrap_or('\0');
+        let o_row = "おこそとのほもよろをごぞどぼぽょぉ".contains(previous);
+        let u_row = "うくすつぬふむゆるぐずづぶぷゅぅ".contains(previous);
+        if (c == 'う' && (o_row || u_row)) || (c == 'お' && o_row) {
+            continue;
+        }
+        result.push(c);
+    }
+    result
+}
+
+/// かなの読みが日本人の姓・名か (たかはし・さと)。
+pub(crate) fn is_name_reading(kana: &str) -> bool {
+    names().contains(&without_long_vowels(kana))
+}
+
+/// 助数詞の読み (counters.txt の ぷん・ぽん)。数字の直後だけに使う。
+fn counters() -> &'static PackedWordSet {
+    static COUNTERS: OnceLock<PackedWordSet> = OnceLock::new();
+    COUNTERS
+        .get_or_init(|| PackedWordSet::from_lines(crate::system_data::text("counters.txt"), false))
+}
+
+pub(crate) fn is_counter(kana: &str) -> bool {
+    counters().contains(kana)
+}
+
 fn word_cost(word: &str) -> f64 {
     if FUNCTION_WORDS.contains(&word) {
         0.8
@@ -345,11 +428,20 @@ fn word_cost(word: &str) -> f64 {
     }
 }
 
-fn build_forms(text: &str, readings: &PackedWordSet) -> PackedWordSet {
-    let mut forms: Vec<String> = FUNCTION_WORDS
-        .iter()
-        .map(|word| (*word).to_owned())
-        .collect();
+fn build_forms(
+    text: &str,
+    readings: &PackedWordSet,
+    function_words: bool,
+    min_form_chars: usize,
+) -> PackedWordSet {
+    let mut forms: Vec<String> = if function_words {
+        FUNCTION_WORDS
+            .iter()
+            .map(|word| (*word).to_owned())
+            .collect()
+    } else {
+        Vec::new()
+    };
     for line in text.lines() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
@@ -366,7 +458,7 @@ fn build_forms(text: &str, readings: &PackedWordSet) -> PackedWordSet {
             add_conjugations(word.trim(), kind.trim(), &mut forms);
         }
     }
-    forms.retain(|form| !readings.contains(form));
+    forms.retain(|form| form.chars().count() >= min_form_chars && !readings.contains(form));
     PackedWordSet::from_words(forms)
 }
 

@@ -51,6 +51,40 @@ impl CustomTable {
             max_length,
         }
     }
+    /// 組み込みの AZIK 表 (設定「ローマ字の表」#2027)。本家
+    /// dictionaries/tables/romaji-azik.txt (benizara の AZIK.bnz 由来、MIT) を
+    /// そのまま組み込む。辞書担当の取り込みとは別に、表として内蔵する。
+    pub fn preset_azik() -> Arc<Self> {
+        static AZIK: std::sync::OnceLock<Arc<CustomTable>> = std::sync::OnceLock::new();
+        AZIK.get_or_init(|| Arc::new(Self::parse(include_str!("romaji-azik.txt"))))
+            .clone()
+    }
+    /// `other` の綴りを優先して重ねた表 (自分の romaji.txt が組み込み表に勝つ)。
+    pub fn merged(&self, other: &Self) -> Self {
+        let mut entries = self.entries.clone();
+        entries.extend(other.entries.iter().map(|(k, v)| (k.clone(), v.clone())));
+        let mut partials = BTreeSet::new();
+        let mut max_length = 0;
+        for spelling in entries.keys() {
+            max_length = max_length.max(spelling.len());
+            for length in 1..spelling.len() {
+                partials.insert(spelling[..length].to_owned());
+            }
+        }
+        Self {
+            entries,
+            partials,
+            max_length,
+        }
+    }
+    /// 設定「ローマ字の表」と自分の表から、実際に使う表を作る。
+    pub fn effective(azik: bool, user: Option<Arc<Self>>) -> Option<Arc<Self>> {
+        match (azik, user) {
+            (false, user) => user,
+            (true, None) => Some(Self::preset_azik()),
+            (true, Some(user)) => Some(Arc::new(Self::preset_azik().merged(&user))),
+        }
+    }
     pub fn load(directory: &std::path::Path) -> std::io::Result<Option<Arc<Self>>> {
         let bytes = match std::fs::read(directory.join("romaji.txt")) {
             Ok(bytes) => bytes,
@@ -111,6 +145,24 @@ impl Drop for Scope {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn preset_azik_and_user_table_wins() {
+        // #2027: kz = かん、q = ん、kt = こと。っ は子音2回 (katta)。
+        let azik = CustomTable::effective(true, None).unwrap();
+        assert_eq!(azik.entries().len(), 227);
+        let _scope = Scope::new(Some(azik));
+        assert_eq!(crate::romaji::hiragana("kzji", true), "かんじ");
+        assert_eq!(crate::romaji::hiragana("ktba", true), "ことば");
+        assert_eq!(crate::romaji::hiragana("katta", true), "かった");
+        assert_eq!(crate::romaji::hiragana("q", true), "ん");
+        drop(_scope);
+        // 自分の romaji.txt の綴りは組み込み表より優先する。
+        let user = Arc::new(CustomTable::parse("kz\tくず\n"));
+        let merged = CustomTable::effective(true, Some(user)).unwrap();
+        let _scope = Scope::new(Some(merged));
+        assert_eq!(crate::romaji::hiragana("kz", true), "くず");
+        assert_eq!(crate::romaji::hiragana("kt", true), "こと");
+    }
     #[test]
     fn nested_scopes_restore_builtins_and_unwind_to_the_previous_table() {
         let original = crate::romaji::hiragana("kk", true);
