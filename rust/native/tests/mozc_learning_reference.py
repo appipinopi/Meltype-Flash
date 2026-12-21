@@ -101,6 +101,20 @@ if len(sys.argv)>12:
 if len(sys.argv)>13:
     fixture=Path(__file__).resolve().parents[2]/'core/tests/data/upstream-misspelling-keys.json'
     expected=json.loads(fixture.read_text(encoding='utf-8'))['cases']
+    # 本家追従で英単語のカタカナ表記辞書 (katakana-spellings.txt、#2044) を
+    # 取り込んだため、fixture の meeting 文節の候補末尾には「ミーティング」
+    # (notes 末尾の null と対) が付く。凍結した元版にはこの辞書が無いので、
+    # 再採取との照合ではこの記録済みの差分だけを取り除く。Rust 側の候補は
+    # number_keys_smoke.py が fixture と完全一致で検査する。
+    adjusted=0
+    for row in expected:
+        for result in row['expected']:
+            view=result.get('view') or {}
+            if view.get('candidates')==['meeting','Meeting','MEETING','ｍｅｅｔｉｎｇ','ミーティング']:
+                view['candidates'].pop()
+                view['notes'].pop()
+                adjusted+=1
+    assert adjusted==5,adjusted
     actual=[json.loads(line) for line in Path(sys.argv[13]).read_text(encoding='utf-8-sig').splitlines() if line.startswith('{')]
     assert len(actual)==len(expected)==104
     for got,want in zip(actual,expected):assert got==want,(want['case']['name'],want,got)
