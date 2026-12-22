@@ -118,6 +118,16 @@ class PresentationTests(unittest.TestCase):
         self.assertNotIn("[全測定", body)
         self.assertIn("&lt;tag&gt;", body)
 
+    def test_changes_are_visible_and_only_benchmark_is_collapsed(self):
+        _, body = publisher.compose_body("flash-v1.0.0", "a" * 40, "測定結果", "b" * 40, "fix: release")
+        changes = body.split("## 変更内容\n", 1)[1].split("## ビルドと確認範囲\n", 1)[0]
+        benchmark = body.split("## ベンチマーク\n", 1)[1]
+        self.assertIn("- `fix: release`", changes)
+        self.assertNotIn("<details>", changes)
+        self.assertNotIn("詳細な変更内容", body)
+        self.assertIn("<details>\n<summary>▶ ベンチマーク</summary>", benchmark)
+        self.assertEqual(body.count("<details>"), 1)
+
     def test_stable_body_uses_release_title_and_retains_signing_limits(self):
         title, body = publisher.compose_body("flash-v1.0.0", "a" * 40, "測定結果", "b" * 40, "fix: release")
         self.assertEqual(title, "Meltype-FLASH v1.0.0")
