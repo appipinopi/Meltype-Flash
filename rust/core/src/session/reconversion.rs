@@ -21,7 +21,7 @@ impl Session {
         {
             return None;
         }
-        let _romaji = romaji::Scope::new(self.custom_romaji.clone());
+        let _romaji = romaji::Scope::new(self.romaji_table());
         let dict = self.dictionary();
         let mut parts: Vec<ReconversionPart> = Vec::new();
         let mut previous_english = false;

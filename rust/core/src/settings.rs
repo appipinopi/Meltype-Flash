@@ -39,6 +39,83 @@ fn same_type(default: &Value, value: &Value) -> bool {
         Value::Null => value.is_null(),
     }
 }
+/// 設定「記号の形」(`Symbols`) の行。本家 `SymbolRow.All` と同じ並び・選択肢。
+/// 打った記号 (対になる記号は開きと閉じの2文字、引用符は `""` のように同じ記号を2つ) を
+/// キーに、選んだ形を値にする。値の無い行は Meltype が決める。
+pub const SYMBOL_ROWS: &[(&str, &[&str])] = &[
+    ("!", &["!", "！"]),
+    ("\"\"", &["\"\"", "“”", "””", "〝〟", "＂＂"]),
+    ("#", &["#", "＃"]),
+    ("$", &["$", "＄"]),
+    ("%", &["%", "％"]),
+    ("&", &["&", "＆"]),
+    ("''", &["''", "‘’", "’’", "＇＇"]),
+    ("()", &["()", "（）"]),
+    ("*", &["*", "＊"]),
+    ("+", &["+", "＋"]),
+    ("/", &["/", "・", "／"]),
+    (":", &[":", "："]),
+    (";", &[";", "；"]),
+    ("<", &["<", "＜"]),
+    ("=", &["=", "＝"]),
+    (">", &[">", "＞"]),
+    ("?", &["?", "？"]),
+    ("[]", &["[]", "「」", "［］"]),
+    ("\\", &["\\", "￥"]),
+    ("^", &["^", "＾"]),
+    ("`", &["`", "｀"]),
+    ("{}", &["{}", "｛｝"]),
+    ("|", &["|", "｜"]),
+    ("~", &["~", "～"]),
+];
+/// `Symbols` の組が、どれかの行の選べる形か。
+pub fn valid_symbol(typed: &str, form: &str) -> bool {
+    SYMBOL_ROWS
+        .iter()
+        .any(|(row, forms)| *row == typed && forms.contains(&form))
+}
+/// 記号ごとの旧設定 (FullWidthParentheses・SquareBrackets・FullWidthSlash・
+/// SlashAsMiddleDot) を「記号の形」の行へ移し、選べない形を除く (本家 v15・v16)。
+/// 既に `Symbols` で決めた行は上書きしない。既定 (OFF) は行にしない。
+fn migrate_symbols(values: &mut Map<String, Value>) {
+    let mut symbols = values
+        .get("Symbols")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    // v16: 引用符の行を1文字 (" → ”) から開きと閉じの組 ("" → ””) にする。
+    for quote in ["\"", "'"] {
+        if let Some(form) = symbols.remove(quote) {
+            if let Some(text) = form.as_str().filter(|text| text.chars().count() == 1) {
+                symbols
+                    .entry(format!("{quote}{quote}"))
+                    .or_insert_with(|| json!(format!("{text}{text}")));
+            }
+        }
+    }
+    let on = |values: &Map<String, Value>, key: &str| values.get(key) == Some(&json!(true));
+    if on(values, "FullWidthParentheses") {
+        symbols.entry("()").or_insert_with(|| json!("（）"));
+    }
+    if on(values, "SquareBrackets") {
+        symbols.entry("[]").or_insert_with(|| json!("［］"));
+    }
+    if on(values, "SlashAsMiddleDot") {
+        symbols.entry("/").or_insert_with(|| json!("・"));
+    } else if on(values, "FullWidthSlash") {
+        symbols.entry("/").or_insert_with(|| json!("／"));
+    }
+    for key in [
+        "FullWidthParentheses",
+        "SquareBrackets",
+        "FullWidthSlash",
+        "SlashAsMiddleDot",
+    ] {
+        values.remove(key);
+    }
+    symbols.retain(|typed, form| form.as_str().is_some_and(|form| valid_symbol(typed, form)));
+    values.insert("Symbols".into(), Value::Object(symbols));
+}
 fn migrate_input_style(values: &mut Map<String, Value>) {
     if values
         .get("InputStyle")
@@ -231,6 +308,34 @@ impl Settings {
     pub fn text(&self, name: &str) -> &str {
         self.0.get(name).and_then(Value::as_str).unwrap_or("")
     }
+    /// 設定「記号の形」で打った記号 `typed` に決めた形。`closing` は引用符を
+    /// 閉じる位置か (ほかの記号は開きと閉じが同じ形)。決めていなければ None。
+    pub fn symbol_form(&self, typed: char, closing: bool) -> Option<char> {
+        let symbols = self.0.get("Symbols")?.as_object()?;
+        // 引用符は開きと閉じが同じキーなので、組の行 ("" → “”) の2文字を開きと閉じに分ける。
+        if matches!(typed, '"' | '\'') {
+            let form = symbols.get(&format!("{typed}{typed}"))?.as_str()?;
+            return form.chars().nth(usize::from(closing));
+        }
+        for (row, _) in SYMBOL_ROWS {
+            if let Some(index) = row.chars().position(|c| c == typed) {
+                let form = symbols.get(*row)?.as_str()?;
+                return form.chars().nth(index);
+            }
+        }
+        None
+    }
+    /// ユーザー辞書に単語を登録するキー (既定 Ctrl+F7)。空・解釈できない・
+    /// Ctrl/Alt/Win のどれも無いときは None (無効)。文字キーだけで登録すると
+    /// どのアプリでもその文字を打てなくなるため (本家と同じ)。
+    pub fn register_word_shortcut(&self) -> Option<crate::shortcuts::ToggleShortcut> {
+        let text = self.text("RegisterWordHotkey").trim();
+        if text.is_empty() {
+            return None;
+        }
+        let shortcut = crate::shortcuts::ToggleShortcut::parse(text)?;
+        (shortcut.modifiers & 14 != 0).then_some(shortcut)
+    }
     pub fn toggle_shortcuts(&self) -> Vec<crate::shortcuts::ToggleShortcut> {
         self.0
             .get("ToggleShortcuts")
@@ -346,6 +451,26 @@ impl Settings {
                     .map_err(|reason| format!("{}: {reason}", shortcut.label()))?;
             }
         }
+        if name == "Symbols"
+            && !value.as_object().is_some_and(|symbols| {
+                symbols.iter().all(|(typed, form)| {
+                    form.as_str().is_some_and(|form| valid_symbol(typed, form))
+                })
+            })
+        {
+            return Err("記号の形は、打った記号と選べる形の組で指定してください".into());
+        }
+        if name == "RegisterWordHotkey"
+            && value.as_str().is_some_and(|text| {
+                !text.trim().is_empty()
+                    && crate::shortcuts::ToggleShortcut::parse(text.trim())
+                        .is_none_or(|shortcut| shortcut.modifiers & 14 == 0)
+            })
+        {
+            return Err(
+                "単語登録のキーは Ctrl・Alt・Win のどれかと組み合わせてください (空で無効)".into(),
+            );
+        }
         if crate::settings_schema::OPTIONAL_BOOLEANS.contains(&name) && !value.is_boolean() {
             return Err(format!("invalid type for {name}"));
         }
@@ -356,7 +481,8 @@ impl Settings {
             if !(default.is_boolean() && value.is_boolean()
                 || default.is_number() && value.is_i64()
                 || default.is_string() && value.is_string()
-                || default.is_array() && value.is_array())
+                || default.is_array() && value.is_array()
+                || default.is_object() && value.is_object())
             {
                 return Err(format!("invalid type for {name}"));
             }
@@ -366,6 +492,17 @@ impl Settings {
         Ok(())
     }
     pub fn normalize(&mut self) {
+        // Zenzai の「使う GPU」設定は削除した (#3071)。旧設定に残っていても
+        // 読むだけで壊れず、保存し直すと消える (CPU 固定)。
+        self.0.remove("ZenzaiDevice");
+        migrate_symbols(&mut self.0);
+        if let Some(value) = self.0.get("RomajiTable") {
+            let table = match value.as_str() {
+                Some(text) if text.eq_ignore_ascii_case("Azik") => "Azik",
+                _ => "Standard",
+            };
+            self.0.insert("RomajiTable".into(), json!(table));
+        }
         if let Some(value) = self.0.get("AiModel") {
             let model = value
                 .as_str()
@@ -485,6 +622,8 @@ impl Settings {
                 }
                 let mut values = p["Values"].clone();
                 if let Some(values) = values.as_object_mut() {
+                    values.remove("ZenzaiDevice");
+                    migrate_symbols(values);
                     migrate_input_style(values);
                     normalize_toggle_shortcuts(values, &mut Vec::new());
                     // Mode is shared; old profile copies must not reintroduce it.
@@ -738,6 +877,8 @@ impl Settings {
             .ok_or("profile values must be an object")?
             .clone();
         normalize_toggle_shortcuts(&mut raw, &mut Vec::new());
+        raw.remove("ZenzaiDevice");
+        migrate_symbols(&mut raw);
         let mut imported = Self::default();
         for (key, value) in &raw {
             if (imported.0.contains_key(key)
@@ -839,5 +980,97 @@ impl Settings {
             .application_rule(process, crate::app_identity::Platform::current())
             .is_some();
         json!({"enabled":app.boolean("Enabled") && !(self.boolean("StopInGames")&&looks_like_game&&!explicit),"profile":app.text("AppProfile"),"level":app.text("DetectionLevel"),"live":app.boolean("LiveConversion"),"startInEnglish":app.boolean("StartInEnglish"),})
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zenzai_device_is_dropped_but_old_files_still_load() {
+        // #3071: 「使う GPU」設定は削除。残っていても壊れず、保存で消える。
+        let settings = Settings::parse(
+            r#"{"ZenzaiDevice":"Vulkan0","Profiles":[{"Name":"標準","Values":{"ZenzaiDevice":"CUDA0"}}]}"#,
+        )
+        .unwrap();
+        assert!(!settings.0.contains_key("ZenzaiDevice"));
+        assert!(!settings.0["Profiles"][0]["Values"]
+            .as_object()
+            .unwrap()
+            .contains_key("ZenzaiDevice"));
+        assert!(!Settings::default().0.contains_key("ZenzaiDevice"));
+    }
+
+    #[test]
+    fn legacy_symbol_switches_migrate_to_symbol_rows() {
+        // #3045: 記号ごとの旧設定は「記号の形」の行になる。既定 OFF は行にしない。
+        let settings = Settings::parse(
+            r#"{"FullWidthParentheses":true,"SquareBrackets":true,"SlashAsMiddleDot":true}"#,
+        )
+        .unwrap();
+        assert_eq!(settings.0["Symbols"]["()"], json!("（）"));
+        assert_eq!(settings.0["Symbols"]["[]"], json!("［］"));
+        assert_eq!(settings.0["Symbols"]["/"], json!("・"));
+        assert!(!settings.0.contains_key("FullWidthParentheses"));
+        let settings = Settings::parse(r#"{"FullWidthSlash":true}"#).unwrap();
+        assert_eq!(settings.0["Symbols"]["/"], json!("／"));
+        // 既に決めた行は旧設定で上書きしない。選べない形は除く。
+        let settings = Settings::parse(
+            r#"{"FullWidthParentheses":true,"Symbols":{"()":"()","!":"？","\"":"”"}}"#,
+        )
+        .unwrap();
+        assert_eq!(settings.0["Symbols"]["()"], json!("()"));
+        assert!(settings.0["Symbols"].get("!").is_none());
+        // 引用符の1文字の行は開きと閉じの組になる (本家 v16)。
+        assert_eq!(settings.0["Symbols"]["\"\""], json!("””"));
+    }
+
+    #[test]
+    fn symbol_form_splits_quote_pairs() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.symbol_form('"', false), None);
+        settings
+            .set("Symbols", json!({"\"\"": "“”", "''": "‘’", "()": "（）"}))
+            .unwrap();
+        assert_eq!(settings.symbol_form('"', false), Some('“'));
+        assert_eq!(settings.symbol_form('"', true), Some('”'));
+        assert_eq!(settings.symbol_form('\'', false), Some('‘'));
+        assert_eq!(settings.symbol_form('\'', true), Some('’'));
+        assert_eq!(settings.symbol_form('(', false), Some('（'));
+        assert_eq!(settings.symbol_form(')', true), Some('）'));
+        assert!(settings.set("Symbols", json!({"!": "？"})).is_err());
+    }
+
+    #[test]
+    fn register_word_hotkey_defaults_and_validation() {
+        // 本家で唯一の設定追加。既定は Ctrl+F7、空で無効、修飾キー必須。
+        let mut settings = Settings::default();
+        let shortcut = settings.register_word_shortcut().unwrap();
+        assert_eq!((shortcut.key, shortcut.modifiers), (0x76, 2));
+        settings.set("RegisterWordHotkey", json!("")).unwrap();
+        assert!(settings.register_word_shortcut().is_none());
+        settings
+            .set("RegisterWordHotkey", json!("Ctrl+Alt+F7"))
+            .unwrap();
+        assert_eq!(settings.register_word_shortcut().unwrap().modifiers, 6);
+        assert!(settings.set("RegisterWordHotkey", json!("F7")).is_err());
+        // 旧ファイルに修飾なしで書いてあっても読めて、無効として扱う。
+        let settings = Settings::parse(r#"{"RegisterWordHotkey":"F7"}"#).unwrap();
+        assert!(settings.register_word_shortcut().is_none());
+    }
+
+    #[test]
+    fn new_setting_defaults_match_upstream() {
+        let settings = Settings::default();
+        assert!(settings.boolean("EnglishMentions"));
+        assert!(!settings.boolean("KeigoMode"));
+        assert!(!settings.boolean("CapsLockTypesCapitals"));
+        assert!(!settings.boolean("AtokConversionKeys"));
+        assert_eq!(settings.text("RomajiTable"), "Standard");
+        let settings = Settings::parse(r#"{"RomajiTable":"azik"}"#).unwrap();
+        assert_eq!(settings.text("RomajiTable"), "Azik");
+        let settings = Settings::parse(r#"{"RomajiTable":"unknown"}"#).unwrap();
+        assert_eq!(settings.text("RomajiTable"), "Standard");
     }
 }

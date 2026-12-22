@@ -1047,9 +1047,13 @@ pub unsafe extern "C" fn meltype_reconvert_selection(
                 converted.push(' ');
             } else {
                 let candidates = external_reconversion(&part.text);
-                let value = candidates.first().cloned().unwrap_or_else(|| {
-                    meltype_core::dictionary::Dictionary::bundled().convert(&part.text)
-                });
+                // 変換エンジンが答えなければ、かなのままにする (本家
+                // EngineClauses.Convert と同じ)。辞書の部分一致で変換すると
+                // にほんご → に本ご のような崩れた表記になる。
+                let value = candidates
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| part.text.clone());
                 converted.push_str(&value);
             }
         }

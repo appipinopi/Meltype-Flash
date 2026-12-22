@@ -29,7 +29,8 @@ fn upstream_date_and_clock_formats_validate_calendar_and_fullwidth_digits() {
             "10/9(金)",
             "2026-10-09",
             "金曜日",
-            "20261009"
+            "20261009",
+            "2026年10月9日(赤口)"
         ]
     );
     assert_eq!(
@@ -54,7 +55,8 @@ fn upstream_date_and_clock_formats_validate_calendar_and_fullwidth_digits() {
             "10月9日(金)",
             "2026/10/09",
             "2026/10/09(金)",
-            "2026年10月9日"
+            "2026年10月9日",
+            "2026年10月9日(赤口)"
         ]
     );
     assert_eq!(

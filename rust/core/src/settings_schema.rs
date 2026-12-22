@@ -35,6 +35,39 @@ pub fn metadata() -> &'static Value {
                 }));
             }
         }
+        // 本家で削除された設定と、「記号の形」へまとめた旧設定は出さない
+        // (ZenzaiDevice #3071、FullWidthParentheses・SquareBrackets・
+        // FullWidthSlash・SlashAsMiddleDot は Symbols の行へ移行済み)。
+        data["fields"].as_array_mut().unwrap().retain(|field| {
+            !matches!(
+                field["key"].as_str(),
+                Some(
+                    "ZenzaiDevice"
+                        | "FullWidthParentheses"
+                        | "SquareBrackets"
+                        | "FullWidthSlash"
+                        | "SlashAsMiddleDot"
+                )
+            )
+        });
+        for (key, typ, category, label, description) in [
+            ("Symbols", "Symbols", "6. 記号・スペース", "記号の形", "日本語の中で打った記号の形を、記号ごとに選びます。引用符は開きと閉じの組で選べます (例: “”)。英語の中と Markdown の記号は常に半角です。選んでいない記号は Meltype が決めます (日本語の中で打った \" と ' は半角のままです)。"),
+            ("EnglishMentions", "Boolean", "3. 判定", "@ の後ろを英語にする", "英字の名前のメンション (@kuraido) を英字のまま入れます。OFF にすると @tanakasan → @田中さん のように日本語で変換できます。"),
+            ("KeigoMode", "Boolean", "5. 候補", "リアルタイム敬語変換", "打ったそばから敬語に書き換えます (例: りょうかい → 承知いたしました)。Space で元の表現に戻せます。既定はオフです。"),
+            ("RomajiTable", "RomajiTable", "2. 入力モード", "ローマ字の表", "ローマ字入力で使う組み込みの表です。AZIK は kz → かん、kt → こと のような拡張ローマ字です。自分の romaji.txt の綴りが優先します。"),
+            ("RegisterWordHotkey", "String", "7. キー操作", "ユーザー辞書に単語を登録", "単語登録を開くキーです。Ctrl・Alt・Win のどれかと組み合わせます (例: Ctrl+F7)。空にすると無効になります。"),
+            ("CapsLockTypesCapitals", "Boolean", "7. キー操作", "CapsLock で大文字を入力", "日本語入力中も CapsLock で大文字を打ちます。OFF のときは CapsLock が ON でも Shift の側にそろえて日本語に変換します。既定はオフです。"),
+            ("AtokConversionKeys", "Boolean", "7. キー操作", "変換中の矢印キーを ATOK と同じにする", "変換中、← → で文節の区切りを変え、Shift + ← → で文節を移り、↓ で選んだ文節までを確定します。既定はオフです。"),
+        ] {
+            let fields = data["fields"].as_array_mut().unwrap();
+            if !fields.iter().any(|field| field["key"] == key) {
+                fields.push(json!({
+                    "key":key, "type":typ, "category":category,
+                    "label":label, "description":description,
+                }));
+            }
+        }
+        data["enums"]["RomajiTable"] = json!({"Standard":"標準","Azik":"AZIK"});
         data["enums"]["AiModel"] = json!({"None":"使用しない","Zenz":"Zenz","Shunti":"shuntelligence","Jinen":"Jinen","Kanakanji":"kanakanji-edge","Gamma":"Gamma","Qwen":"Qwen","Shion":"Shion"});
         data["fields"].as_array_mut().unwrap().push(json!({"key":"AiModel","type":"AiModel","category":"1a. AI","label":"AIモデル","description":"使用しない・Zenz・Jinen・kanakanji-edge・shuntelligence・Gamma・Qwen・Shionから選択します。導入とパスは選択したモデルだけ表示します。"}));
         // 通貨の換算に使うレートの出どころ。固定は同梱の配布時のレート、自動はホストが

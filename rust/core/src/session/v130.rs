@@ -41,6 +41,24 @@ impl Session {
             None
         };
     }
+    /// クリップボード候補の呼び名 (上流 ClipboardConversion、#2863)。
+    /// かなの読みは通常候補の後ろに足し、clip / paste も同じ。
+    /// clip() / paste() はクリップボードの文字だけを先頭に出す。
+    pub(super) fn clipboard_raw(&self) -> bool {
+        self.settings.boolean("ClipboardCandidates")
+            && !self.uses_kana()
+            && matches!(
+                self.raw.to_ascii_lowercase().as_str(),
+                "clip" | "paste" | "clip()" | "paste()"
+            )
+    }
+    fn clipboard_reading(reading: &str) -> bool {
+        ["くりっぷぼーど", "ぺーすと", "くりっぷ", "はりつけ"].contains(&reading)
+            || matches!(
+                reading.to_ascii_lowercase().as_str(),
+                "clip" | "paste" | "clip()" | "paste()"
+            )
+    }
     /// The host reads the clipboard only when this returns true at explicit conversion.
     pub fn wants_clipboard_candidate(&self) -> bool {
         self.settings.boolean("ClipboardCandidates")
@@ -49,7 +67,7 @@ impl Session {
             && !self.direct
             && self.settings.boolean("Enabled")
             && !self.is_converting()
-            && ["くりっぷぼーど", "ぺーすと"].contains(&self.conversion_reading().as_str())
+            && (Self::clipboard_reading(&self.conversion_reading()) || self.clipboard_raw())
     }
     /// Supply one conversion's clipboard content. Never persist or log it.
     pub fn set_clipboard_candidate(&mut self, text: Option<&str>) {
@@ -60,9 +78,7 @@ impl Session {
         };
     }
     pub(super) fn clipboard_candidates(&self, reading: &str) -> Vec<String> {
-        if self.settings.boolean("ClipboardCandidates")
-            && ["くりっぷぼーど", "ぺーすと"].contains(&reading)
-        {
+        if self.settings.boolean("ClipboardCandidates") && Self::clipboard_reading(reading) {
             self.v130.clipboard.iter().cloned().collect()
         } else {
             vec![]
@@ -284,6 +300,14 @@ impl Session {
                 .bytes()
                 .all(|c| c.is_ascii_digit() || b"/-:.".contains(&c))
             && self.raw.bytes().any(|c| c.is_ascii_digit())
+            // 時刻範囲 (1435-1510) と計算式は Space で変換候補を出す。
+            && !crate::utility_candidates::is_utility_raw(
+                &self.raw,
+                chrono::Local::now().naive_local(),
+                self.settings.text("TimeZone"),
+            )
+            && !(self.settings.boolean("CalculatorCandidates")
+                && crate::calculator::evaluate(&self.raw).is_some())
         {
             self.explicit = Some(self.raw.clone() + " ");
             return Some(self.commit());
@@ -352,28 +376,7 @@ impl Session {
                 && self.settings.boolean("PartialCommit")
                 && self.selected_clause + 1 < self.clauses.len()
             {
-                let rest = self.clauses.split_off(self.selected_clause + 1);
-                let remaining: String = rest
-                    .iter()
-                    .map(|c| {
-                        if c.english {
-                            c.raw.as_deref().unwrap_or(&c.reading)
-                        } else {
-                            &c.reading
-                        }
-                    })
-                    .collect();
-                self.raw = self
-                    .clauses
-                    .iter()
-                    .map(|c| c.raw.as_deref().unwrap_or(&c.reading))
-                    .collect();
-                self.typed_keys = self.raw.chars().map(|c| (0, c, false)).collect();
-                let mut result = self.commit();
-                self.raw = remaining;
-                self.typed_keys = self.raw.chars().map(|c| (0, c, false)).collect();
-                result.view = self.result(true).view;
-                return Some(result);
+                return Some(self.commit_through_selected_clause());
             }
         }
         if vk == 27 && self.settings.boolean("EscStepsBack") && !self.is_converting() {
@@ -419,8 +422,35 @@ impl Session {
             vec![]
         };
         let words_were_calculator = words.is_empty();
-        let mut values = if !words.is_empty() {
+        let mut values = if self.clipboard_raw() {
+            // clip() / paste() はクリップボードの文字だけ、clip / paste は
+            // 打ったままの後ろにクリップボードの文字を足す (上流 #2863)。
+            let function = self.raw.ends_with("()");
+            match &self.v130.clipboard {
+                Some(text) if function => vec![text.clone()],
+                Some(text) => vec![self.raw.clone(), text.clone()],
+                None => return false,
+            }
+        } else if !words.is_empty() {
             words
+        } else if let Some(mut values) = crate::utility_candidates::raw_candidates(
+            &self.raw,
+            chrono::Local::now().naive_local(),
+            self.settings.text("TimeZone"),
+        ) {
+            // 時刻範囲 (1435-1510) は引き算とも重なるので、計算結果も並べる。
+            if self.settings.boolean("CalculatorCandidates") {
+                if let Some(value) = crate::calculator::evaluate(&self.raw) {
+                    if !values.contains(&value) {
+                        values.insert(1.min(values.len()), value.clone());
+                        values.insert(
+                            2.min(values.len()),
+                            format!("{}={value}", self.raw.trim_end_matches('=')),
+                        );
+                    }
+                }
+            }
+            values
         } else if let Some(value) = self
             .settings
             .boolean("CalculatorCandidates")

@@ -1,0 +1,31 @@
+# Meltype 分野の辞書: Neo-Porte (CC BY-SA 4.0)
+# Copyright (C) 2026 Meltype Contributors
+# Wikipediaの記事から、正式名、読みの調査を行い、並び替えを行った。
+# https://creativecommons.org/licenses/by-sa/4.0/
+# https://ja.wikipedia.org/wiki/Neo-Porte
+# 本家 Meltype の dictionaries/words/domain-works2-neoporte.txt (568878c3af815bfb5e07dedeb1aa46ed461eaeca) を tools/convert-upstream-word-dictionaries.py で変換した。
+# 形式: 読み<Tab>表記<Tab>表記 …。読みの先頭が + の行は RARE でない読みで、ふだんの候補として出る。
+# + の無い行は RARE の読み (MISSPELLED も含む) で、ひらがな・カタカナの後ろに出る。
+ねおぽるて	Neo-Porte
+あおぎりえいと	青桐エイト
+あさくらしの	麻倉シノ
+あまねあむ	甘音あむ
+あるせいぬ	或世イヌ
+いといとい	絲依とい
+おにがやてん	鬼ヶ谷テン
+かすかのうつろ	幽乃うつろ
+くがれお	久我レオ
+こはくてと	心白てと
+こんこんありあ	昏昏アリア
+しぶやはる	渋谷ハル
+しらゆきれいど	白雪レイド
+しろなしずく	白那しずく
+せおかざり	瀬尾カザリ
+てんていふぉるて	天帝フォルテ
+ひいらぎつるぎ	柊ツルギ
+ひうらくろ	日裏クロ
+ひづきゆい	緋月ゆい
+みつばえに	光葉エニ
+みなせ	水無瀬
+やがみつくも	八神ツクモ
+よづなにう	夜絆ニウ

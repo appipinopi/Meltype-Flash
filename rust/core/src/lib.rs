@@ -52,6 +52,7 @@ mod system_data;
 pub mod time_candidates;
 pub mod typo;
 pub mod user_dictionary;
+pub mod utility_candidates;
 pub mod version;
 pub use session::{Session, SessionResult};
 

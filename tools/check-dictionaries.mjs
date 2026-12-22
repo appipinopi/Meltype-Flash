@@ -26,7 +26,7 @@ const formats = {
     ...rest.filter(w => !ascii.test(w.replace(/[ÈÉÊËÀÂÔÛÙ'’&-]/g, 'x'))).map(w => `「${w}」が英字でない`),
   ]),
   'loanwords.txt': spaced((reading, rest) => [hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`, rest.length === 0 ? '候補が無い' : null]),
-  'propernouns.txt': words(w => /^[A-Za-z][A-Za-z0-9.+&'-]*$/.test(w) ? null : `「${w}」が英字の語でない`),
+  'propernouns.txt': words(w => /^\.?[A-Za-z][A-Za-z0-9.+&'-]*$/.test(w) ? null : `「${w}」が英字の語でない`),
   // 国名の語 (tools/make-countries.mjs で作る)。Core は propernouns.txt と同じく読む
   'countries.txt': words(w => /^[A-Za-z][A-Za-z0-9.+&'-]*$/.test(w) ? null : `「${w}」が英字の語でない`),
   'english.txt': words(w => /^[a-z][a-z0-9_'-]*$/.test(w) ? null : `「${w}」が小文字の英字の語でない`),
@@ -54,6 +54,10 @@ const formats = {
   'translations.txt': tabbed(3, 3, ([, kind]) => [['n', 'na', 'i', 'v', 'adv'].includes(kind) ? null : `品詞「${kind}」が n / na / i / v / adv でない`]),
   'meanings.txt': tabbed(3, 3, ([, reading]) => [reading === '' || hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`]),
   'readings.txt': tabbed(1, 2, ([reading]) => [hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`]),
+  // 本家 Meltype の tables から写した判定用の辞書
+  'readings-rare.txt': tabbed(1, 2, ([reading]) => [hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`]),
+  'names.txt': words(w => hiragana.test(w) ? null : `「${w}」がひらがなでない`),
+  'counters.txt': words(w => hiragana.test(w) ? null : `「${w}」がひらがなでない`),
   'kanji-parts.txt': tabbed(2, 2, ([kanji, parts]) => [
     [...kanji].length === 1 ? null : '漢字は1文字にしてください',
     parts.split(' ').every(part => [...part].length === 1) ? null : '要素は1文字ずつ空白で区切ってください',
@@ -64,14 +68,35 @@ const formats = {
   ]),
   'emoji.txt': tabbed(2, 99, () => []),
   'emoji-cldr.txt': tabbed(2, 99, () => []),
+  // 本家 Meltype の tables から写した辞書 (tools/convert-upstream-word-dictionaries.py)
+  'chemical-compounds.txt': tabbed(5, 5, ([reading, , , kind]) => [
+    /^[0-9A-Za-zぁ-ゖー]+$/.test(reading) ? null : `読み「${reading}」がひらがな・数字・英字でない`,
+    ['MW', 'FW', '-'].includes(kind) ? null : `質量の種類「${kind}」が MW / FW / - でない`,
+  ]),
+  'chemical-elements.txt': tabbed(3, 3, ([reading, symbol, weight]) => [
+    hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
+    /^[A-Z][a-z]?$/.test(symbol) ? null : `元素記号「${symbol}」が元素記号でない`,
+    /^-$|^[0-9.]+$/.test(weight) ? null : `原子量「${weight}」が数字でない`,
+  ]),
+  'katakana-spellings.txt': spaced((word, rest) => [
+    /^[a-z][a-z0-9'-]*$/.test(word) ? null : `英単語「${word}」が小文字の英字の語でない`,
+    rest.length === 0 ? 'カタカナ表記が無い' : null,
+    ...rest.filter(w => !/^[ァ-ヺー・ゔヴ]+$/.test(w)).map(w => `「${w}」がカタカナでない`),
+  ]),
+  'keigo-words.txt': tabbed(2, 99, ([reading]) => [hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`]),
+  'stock-codes.txt': tabbed(2, 2, ([code]) => [/^[0-9]{4}$/.test(code) ? null : `証券コード「${code}」が数字 4 桁でない`]),
 };
-// 分野の辞書 (dictionaries/domain-*.txt。tools/make-domain-dictionaries.py で作る)。読み<Tab>表記<Tab>表記 …。
+// 分野の辞書 (dictionaries/domain-*.txt。本家の語の辞書を tools/convert-upstream-word-dictionaries.py で変換する)。
+// 読み<Tab>表記<Tab>表記 …。読みの先頭が + の行は RARE でない読みで、ひらがな・カタカナより前に候補に出る。
 // Core (Dictionary::bundled) は行頭の # だけをコメントとし、タブだけで区切る。読みは打ったかなと完全一致で引く
-const domain = tabbed(2, Infinity, ([reading, ...words]) => [
-  hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
-  ...words.filter(w => w === '').map(() => '空の表記がある'),
-]);
-const formatOf = file => formats[file] ?? (/^domain-[a-z-]+\.txt$/.test(file) ? domain : undefined);
+const domain = tabbed(2, Infinity, ([rawReading, ...words]) => {
+  const reading = rawReading.replace(/^\+/, '');
+  return [
+    hiragana.test(reading) || /^[\x21-\x7e]+$/.test(reading) || /^[ー！-／：-＠［-｀｛-～]+$/.test(reading) ? null : `読み「${rawReading}」がひらがなでも記号でもない`,
+    ...words.filter(w => w === '').map(() => '空の表記がある'),
+  ];
+});
+const formatOf = file => formats[file] ?? (/^domain-[a-z0-9-]+\.txt$/.test(file) ? domain : undefined);
 
 function spaced(check) {
   return line => {

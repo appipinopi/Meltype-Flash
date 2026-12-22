@@ -134,7 +134,11 @@ defaults["ToggleShortcuts"] = [
 ]
 assert defaults["ToggleShortcuts"], "Upstream shortcut defaults were not recognized"
 defaults["SettingsVersion"] = int(re.search(r"public const int CurrentVersion = (\d+);", source)[1])
-for legacy in ("HankakuTogglesKeyboard", "ToggleKeyboardShortcuts"):
+# 本家で削除された設定と、「記号の形」(Symbols) へまとめた旧設定は、
+# 固定した参照版に残っていても既定値へ戻さない (移行は設定の読み込み側で行う)。
+for legacy in ("HankakuTogglesKeyboard", "ToggleKeyboardShortcuts",
+               "ZenzaiDevice", "FullWidthParentheses", "FullWidthSlash",
+               "SquareBrackets", "SlashAsMiddleDot"):
     defaults.pop(legacy, None)
 for key, value in FLASH_DEFAULTS.items():
     defaults.setdefault(key, value)

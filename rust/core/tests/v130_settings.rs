@@ -10,6 +10,14 @@ fn additions() -> Vec<String> {
         .unwrap()
         .iter()
         .filter(|v| v["first_present_in_requested_release"] != "v1.3.1-pre.1")
+        // 記号の形 (#3066) で Symbols へ移行した旧キーは既定値に無い。
+        // 移行そのものは settings の単体テストで確かめる。
+        .filter(|v| {
+            !matches!(
+                v["key"].as_str().unwrap(),
+                "FullWidthParentheses" | "FullWidthSlash" | "SquareBrackets"
+            )
+        })
         .map(|v| match v["key"].as_str().unwrap() {
             "ToggleKeyboardShortcuts" => "ToggleShortcuts".to_owned(),
             key => key.to_owned(),
@@ -24,11 +32,11 @@ fn reference_default(reference: &Value, key: &str) -> Value {
     }
 }
 #[test]
-fn all_28_defaults_types_profiles_and_import_export_match_target() {
+fn all_25_defaults_types_profiles_and_import_export_match_target() {
     let reference: Value =
         serde_json::from_str(include_str!("data/upstream-v130-defaults.json")).unwrap();
     let fields = additions();
-    assert_eq!(fields.len(), 28);
+    assert_eq!(fields.len(), 25);
     let mut s = Settings::parse("{}").unwrap();
     let original = s.text("ActiveProfile").to_owned();
     let mut changed = serde_json::Map::new();

@@ -4,6 +4,7 @@ mod ai;
 mod clause_metadata;
 mod direct;
 mod engine_learning;
+mod keigo;
 mod misspelling;
 mod mode;
 mod reconversion;
@@ -73,6 +74,14 @@ pub struct View {
     pub notes: Vec<Option<String>>,
 }
 
+/// AZIK設定と自分の表を重ねた実効表の控え (AZIK有効か、自分の表、実効表)。
+type RomajiCache = std::cell::RefCell<
+    Option<(
+        bool,
+        Option<std::sync::Arc<romaji::CustomTable>>,
+        Option<std::sync::Arc<romaji::CustomTable>>,
+    )>,
+>;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionResult {
     pub consumed: bool,
@@ -88,6 +97,9 @@ pub struct Preferences {
     pub english: BTreeMap<String, bool>,
     pub selected: BTreeMap<String, String>,
     pub user_dictionary: BTreeMap<String, Vec<String>>,
+    /// ユーザー辞書の分類 (キー "読み\t単語" → 分類名、#2426・#2484)。
+    /// 語そのものは userdict.sqlite3 が正で、分類は state.json に持つ。
+    pub user_dictionary_categories: BTreeMap<String, String>,
 }
 
 /// A recorded key event for replay and NICOLA press/release handling.
@@ -215,6 +227,9 @@ pub struct Session {
     pub direct_detection: bool,
     pub direct_english_word: bool,
     pub code_input: bool,
+    /// CapsLock が ON か。フロントがキーごとに知らせる (設定
+    /// CapsLockTypesCapitals が OFF のとき、英字の大小を Shift の側にそろえる)。
+    pub caps_lock: bool,
     code_japanese: bool,
     pub private: bool,
     /// InputScope.PRIVATE permits conversion while suppressing learning.
@@ -250,6 +265,8 @@ pub struct Session {
     sigil: crate::sigil::Sigil,
     edited_units: Option<crate::composition_units::Units>,
     custom_romaji: Option<std::sync::Arc<romaji::CustomTable>>,
+    /// 設定「ローマ字の表」(AZIK) と自分の表を重ねた実効表の控え。
+    romaji_cache: RomajiCache,
     clock: web_time::Instant,
     key_time_ms: u64,
     interval_last_ms: Option<u64>,
@@ -291,6 +308,7 @@ impl Default for Session {
             direct_detection: false,
             direct_english_word: false,
             code_input: false,
+            caps_lock: false,
             code_japanese: false,
             private: false,
             no_learning: false,
@@ -324,6 +342,7 @@ impl Default for Session {
             sigil: Default::default(),
             edited_units: None,
             custom_romaji: None,
+            romaji_cache: Default::default(),
             clock: web_time::Instant::now(),
             key_time_ms: 0,
             interval_last_ms: None,
@@ -346,6 +365,24 @@ impl Default for Session {
 }
 
 impl Session {
+    /// 実際に使うローマ字の表。設定「ローマ字の表」が AZIK なら組み込み表に
+    /// 自分の romaji.txt を重ねる (自分の綴りが優先。#2027)。
+    fn romaji_table(&self) -> Option<std::sync::Arc<romaji::CustomTable>> {
+        let azik = self.settings.text("RomajiTable") == "Azik";
+        if let Some((cached_azik, cached_user, table)) = self.romaji_cache.borrow().as_ref() {
+            let same_user = match (cached_user, &self.custom_romaji) {
+                (None, None) => true,
+                (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
+                _ => false,
+            };
+            if *cached_azik == azik && same_user {
+                return table.clone();
+            }
+        }
+        let table = romaji::CustomTable::effective(azik, self.custom_romaji.clone());
+        *self.romaji_cache.borrow_mut() = Some((azik, self.custom_romaji.clone(), table.clone()));
+        table
+    }
     fn dictionary(&self) -> &Dictionary {
         self.profile_dictionary
             .as_deref()
@@ -365,9 +402,14 @@ impl Session {
                 Err(error) => (None, Some(format!("romaji.txt: {error}"))),
             };
         let mut hook_session = crate::input_session::InputSession::default();
-        let profile_dictionary =
-            Dictionary::profile(&store.directory.join("dictionaries"), custom_romaji.clone())
-                .map(std::sync::Arc::new);
+        let profile_dictionary = Dictionary::profile(
+            &store.directory.join("dictionaries"),
+            romaji::CustomTable::effective(
+                settings.text("RomajiTable") == "Azik",
+                custom_romaji.clone(),
+            ),
+        )
+        .map(std::sync::Arc::new);
         hook_session.set_model(state.prefix_model.clone());
         let skk_directory = store.directory.join("dictionaries");
         let skk_user = crate::skk::Dictionary::load_user(&skk_directory);
@@ -443,11 +485,9 @@ impl Session {
                     Ok(table) => self.custom_romaji = table,
                     Err(error) => self.storage_error = Some(format!("romaji.txt: {error}")),
                 }
-                self.profile_dictionary = Dictionary::profile(
-                    &store.directory.join("dictionaries"),
-                    self.custom_romaji.clone(),
-                )
-                .map(std::sync::Arc::new);
+                self.profile_dictionary =
+                    Dictionary::profile(&store.directory.join("dictionaries"), self.romaji_table())
+                        .map(std::sync::Arc::new);
                 let skk_directory = store.directory.join("dictionaries");
                 self.skk_user = crate::skk::Dictionary::load_user(&skk_directory);
                 self.skk_dictionary = crate::skk::Dictionary::load_dir(&skk_directory);
@@ -463,7 +503,7 @@ impl Session {
         }
         if request["op"] == "hook_session" {
             let command = serde_json::from_value(request["command"].clone())?;
-            let _romaji = romaji::Scope::new(self.custom_romaji.clone());
+            let _romaji = romaji::Scope::new(self.romaji_table());
             return Ok(serde_json::to_value(
                 self.hook_session.execute(command, &self.settings),
             )?);
@@ -544,7 +584,7 @@ impl Session {
         self.prediction_entries_with_explicit(false)
     }
     fn prediction_entries_with_explicit(&self, allow_explicit: bool) -> Vec<Prediction> {
-        let _romaji = romaji::Scope::new(self.custom_romaji.clone());
+        let _romaji = romaji::Scope::new(self.romaji_table());
         if self.private
             || !self.settings.boolean("PredictiveCandidates")
             || self.is_converting()
@@ -737,7 +777,7 @@ impl Session {
             }
         }
         Some(crate::spelling::Probe {
-            romaji: self.custom_romaji.clone(),
+            romaji: self.romaji_table(),
             words,
             before: before
                 .unwrap_or(&self.before)
@@ -757,7 +797,10 @@ impl Session {
         &self.raw
     }
     pub fn reading(&self) -> String {
-        let _romaji = romaji::Scope::new(self.custom_romaji.clone());
+        let _romaji = romaji::Scope::new(self.romaji_table());
+        if let Some(rest) = self.mention_rest() {
+            return format!("@{}", romaji::hiragana(rest, true));
+        }
         if self.v130.slash_at_start && self.raw.starts_with('/') {
             return format!("・{}", romaji::hiragana(&self.raw[1..], true));
         }
@@ -792,7 +835,7 @@ impl Session {
     /// Conversion engines receive Japanese readings and literal English spans.
     /// This is separate from the reading used by edit and repair operations.
     pub fn conversion_reading(&self) -> String {
-        let _romaji = romaji::Scope::new(self.custom_romaji.clone());
+        let _romaji = romaji::Scope::new(self.romaji_table());
         if self.v130.slash_at_start && self.raw.starts_with('/') {
             return self.display(true);
         }
@@ -1058,9 +1101,18 @@ impl Session {
     pub fn is_converting(&self) -> bool {
         !self.candidates.is_empty()
     }
+    /// 設定「@ の後ろを英語にする」が OFF のときの、@ の後ろの入力。
+    /// 判定は @ を除いて行い、名前の部分を日本語として読む (#2732)。
+    fn mention_rest(&self) -> Option<&str> {
+        if self.settings.boolean("EnglishMentions") || self.uses_kana() {
+            return None;
+        }
+        let rest = self.raw.strip_prefix('@')?;
+        (!rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphabetic())).then_some(rest)
+    }
     pub fn display(&self, final_input: bool) -> String {
         let _probes = romaji::probes::Scope::new(self.probe_cache.clone());
-        let _romaji = romaji::Scope::new(self.custom_romaji.clone());
+        let _romaji = romaji::Scope::new(self.romaji_table());
         if let Some(text) = &self.explicit {
             return text.clone();
         }
@@ -1072,6 +1124,12 @@ impl Session {
         }
         if let Some(text) = self.candidates.get(self.selected) {
             return text.clone();
+        }
+        if self.function_key == 0 {
+            if let Some(rest) = self.mention_rest() {
+                let text = self.detect_composition(rest, final_input);
+                return self.punctuate(format!("@{text}"));
+            }
         }
         if self.v130.slash_at_start
             && self.raw.starts_with('/')
@@ -1216,7 +1274,7 @@ impl Session {
     }
     /// Auto-mode Space commits a final English segment, including mixed text.
     pub fn ends_in_english(&self) -> bool {
-        let _romaji = romaji::Scope::new(self.custom_romaji.clone());
+        let _romaji = romaji::Scope::new(self.romaji_table());
         self.function_key == 0
             && self.explicit.is_none()
             && !self.uses_kana()
@@ -1251,13 +1309,81 @@ impl Session {
             "ToutenFullWidthPeriod" => ('、', '．'),
             _ => ('、', '。'),
         };
+        // 設定「記号の形」で引用符の開きと閉じが違う形なら、入力の前で
+        // 開いたままの引用符は最初を閉じの形にする (本家 OpenQuotes)。
+        let quote_closing = |quote: char| {
+            let (Some(open), Some(close)) = (
+                self.settings.symbol_form(quote, false),
+                self.settings.symbol_form(quote, true),
+            ) else {
+                return false;
+            };
+            if open == close {
+                return false;
+            }
+            let line = self.before.rsplit(['\r', '\n']).next().unwrap_or("");
+            line.rfind(open) > line.rfind(close)
+        };
+        let mut closing_double = quote_closing('"');
+        let mut closing_single = quote_closing('\'');
         let mut previous = self.before.chars().next_back().unwrap_or('\0');
         crate::protection::transform(&text, |part| {
-            part.chars()
-                .map(|c| {
-                    let latin_punctuation =
-                        english && !self.settings.boolean("JapanesePunctuationAfterEnglish");
-                    let output = match c {
+            let chars: Vec<char> = part.chars().collect();
+            let mut output = String::new();
+            for (index, &c) in chars.iter().enumerate() {
+                let next = chars.get(index + 1).copied();
+                let latin_punctuation =
+                    english && !self.settings.boolean("JapanesePunctuationAfterEnglish");
+                // 設定「記号の形」で形を決めた記号はその形にする。ただし
+                // 語の頭の * + ! は、後ろが英語なら半角 (検索の *excel、
+                // シェルの !git)。/ の ・／ はかな・漢字のすぐ後ろだけ。
+                let word_prefix = matches!(c, '*' | '+' | '!')
+                    && (index == 0 && (previous == '\0' || previous == ' ')
+                        || output.ends_with(' '))
+                    && next.is_some_and(|c| c.is_ascii_alphabetic());
+                let fixed = |typed: char, closing: bool| {
+                    if word_prefix {
+                        None
+                    } else {
+                        self.settings.symbol_form(typed, closing)
+                    }
+                };
+                let symbol = match c {
+                    '"' => {
+                        let form = fixed('"', closing_double);
+                        closing_double = !closing_double;
+                        form
+                    }
+                    '\'' if !(previous.is_ascii_alphabetic()
+                        && next.is_some_and(|c| c.is_ascii_alphabetic())) =>
+                    {
+                        let form = fixed('\'', closing_single);
+                        closing_single = !closing_single;
+                        form
+                    }
+                    '「' if self.raw.contains('[') => fixed('[', false),
+                    '」' if self.raw.contains(']') => fixed(']', true),
+                    '￥' if self.raw.contains('\\') => fixed('\\', false),
+                    '/' => match fixed('/', false) {
+                        Some(form @ ('・' | '／'))
+                            if crate::linguistics::kana(previous)
+                                || crate::linguistics::kanji(previous) =>
+                        {
+                            Some(form)
+                        }
+                        Some(_) => Some('/'),
+                        None => None,
+                    },
+                    c if ('！'..='～').contains(&c) => {
+                        fixed(char::from_u32(c as u32 - 0xfee0).unwrap(), false)
+                    }
+                    c if c.is_ascii_graphic() && !c.is_ascii_alphanumeric() => fixed(c, false),
+                    _ => None,
+                };
+                let output_char = if let Some(form) = symbol {
+                    form
+                } else {
+                    match c {
                         '、' => {
                             if latin_punctuation {
                                 ','
@@ -1272,48 +1398,33 @@ impl Session {
                                 period
                             }
                         }
+                        // 日本語の中で打った " と ' は半角のまま (#3066)。
+                        // 形を変えたいときは設定「記号の形」で選ぶ。
                         '!' if !latin_punctuation => '！',
                         '?' if !latin_punctuation => '？',
                         '~' if !latin_punctuation => '～',
                         '\\' => '￥',
-                        '/' if self.settings.boolean("SlashAsMiddleDot") => '・',
-                        '/' if self.settings.boolean("FullWidthSlash")
-                            && crate::linguistics::kana(previous) =>
-                        {
-                            '／'
-                        }
-                        '(' if self.settings.boolean("FullWidthParentheses") => '（',
-                        ')' if self.settings.boolean("FullWidthParentheses") => '）',
-                        '「' if self.settings.boolean("SquareBrackets")
-                            && self.raw.contains('[') =>
-                        {
-                            '［'
-                        }
-                        '」' if self.settings.boolean("SquareBrackets")
-                            && self.raw.contains(']') =>
-                        {
-                            '］'
-                        }
                         '+' | '*' | '=' | '%' | '&' | '$' | '^' | '<' | '>'
                             if !latin_punctuation =>
                         {
                             char::from_u32(c as u32 + 0xfee0).unwrap()
                         }
                         _ => c,
-                    };
-                    if c.is_ascii_alphabetic() {
-                        english = true;
-                    } else if crate::linguistics::kana(c) || crate::linguistics::kanji(c) {
-                        english = false;
                     }
-                    previous = c;
-                    output
-                })
-                .collect()
+                };
+                if c.is_ascii_alphabetic() {
+                    english = true;
+                } else if crate::linguistics::kana(c) || crate::linguistics::kanji(c) {
+                    english = false;
+                }
+                previous = c;
+                output.push(output_char);
+            }
+            output
         })
     }
     fn preview_candidates(&self) -> Option<Vec<String>> {
-        let _romaji = romaji::Scope::new(self.custom_romaji.clone());
+        let _romaji = romaji::Scope::new(self.romaji_table());
         if self.is_converting() || self.function_key != 0 || self.explicit.is_some() {
             return None;
         }
@@ -1360,7 +1471,7 @@ impl Session {
         None
     }
     pub fn result(&self, consumed: bool) -> SessionResult {
-        let _romaji = romaji::Scope::new(self.custom_romaji.clone());
+        let _romaji = romaji::Scope::new(self.romaji_table());
         if self.skk.is_active() {
             return SessionResult {
                 consumed,
@@ -1401,7 +1512,9 @@ impl Session {
                     text: prediction_entries
                         .get(self.selected_prediction as usize)
                         .map(Prediction::display)
-                        .unwrap_or_else(|| self.display(false)),
+                        .unwrap_or_else(|| {
+                            self.keigo_text().unwrap_or_else(|| self.display(false))
+                        }),
                     converting: self.is_converting(),
                     selected_index: preview
                         .as_ref()
@@ -1612,8 +1725,8 @@ impl Session {
         self.commit_with_options(space_around, true)
     }
     fn commit_with_options(&mut self, space_around: bool, format_phrases: bool) -> SessionResult {
-        let _romaji = romaji::Scope::new(self.custom_romaji.clone());
-        let mut text = self.display(true);
+        let _romaji = romaji::Scope::new(self.romaji_table());
+        let mut text = self.keigo_text().unwrap_or_else(|| self.display(true));
         let selected_prediction = self.prediction_at(self.selected_prediction);
         if let Some(entry) = &selected_prediction {
             text = entry.display();
@@ -1933,7 +2046,7 @@ impl Session {
         self.typed_keys = keys;
         self.edited_units = units;
         self.custom_romaji = romaji;
-        let _romaji = romaji::Scope::new(self.custom_romaji.clone());
+        let _romaji = romaji::Scope::new(self.romaji_table());
         self.refresh_kana();
         let mut result = self.result(true);
         result.commits.push(TextEdit {
@@ -2019,7 +2132,7 @@ impl Session {
         self.tab_started_conversion && self.is_converting()
     }
     pub fn begin_conversion(&mut self, external: Vec<String>) {
-        let _romaji = romaji::Scope::new(self.custom_romaji.clone());
+        let _romaji = romaji::Scope::new(self.romaji_table());
         if self.raw.is_empty() || self.is_converting() {
             return;
         }
@@ -2182,7 +2295,7 @@ impl Session {
     /// 金額 (`100どる`・`1.5まんえん`) は、数字と小数点も読みのうちとして扱う。
     /// 数字を除くと、通貨の換算の候補が入力中に出なくなる (#1901)。
     pub fn live_reading(&self) -> Option<String> {
-        let _romaji = romaji::Scope::new(self.custom_romaji.clone());
+        let _romaji = romaji::Scope::new(self.romaji_table());
         if !self.settings.boolean("LiveConversion")
             || self.is_converting()
             || self.explicit.is_some()
@@ -2195,14 +2308,27 @@ impl Session {
             return None;
         }
         let reading = self.reading();
+        // ライブ変換はかな2拍から (#1951)。小書きは直前のかなと合わせて1拍
+        // (きょ は1拍)、っ・ん・ー は1拍と数える。記号・数字は数えない。
+        let chars: Vec<char> = reading.chars().collect();
+        let mora = chars
+            .iter()
+            .enumerate()
+            .filter(|(index, c)| {
+                crate::linguistics::kana(**c)
+                    && !(*index > 0
+                        && "ぁぃぅぇぉゃゅょゎァィゥェォャュョヮ".contains(**c)
+                        && crate::linguistics::kana(chars[index - 1]))
+            })
+            .count();
         if self.external_converter_only {
             let pending = self.mixed_reading(false);
-            return (reading.encode_utf16().count() >= 4
+            return (mora >= 2
                 && pending == reading
                 && reading.chars().any(crate::linguistics::kana))
             .then_some(reading);
         }
-        if reading.encode_utf16().count() < 4
+        if mora < 2
             || romaji::hiragana(&self.raw, false) != reading
             || (!reading.chars().any(amount_char)
                 && self
@@ -2219,8 +2345,72 @@ impl Session {
         }
         Some(reading)
     }
+    /// リアルタイム敬語変換 (#2385) が有効なら、文節列を敬語に書き換える。
+    /// 書き換えた形を第1候補にし、元の候補も残して Space で戻せるようにする。
+    fn keigo_clauses(&self, clauses: Vec<Clause>) -> Vec<Clause> {
+        if !self.settings.boolean("KeigoMode") {
+            return clauses;
+        }
+        let input: Vec<(String, String, bool)> = clauses
+            .iter()
+            .map(|c| (c.reading.clone(), c.text().to_owned(), c.english))
+            .collect();
+        let rewrites = keigo::propose(&input, &self.before);
+        if rewrites.is_empty() {
+            return clauses;
+        }
+        let mut output = clauses;
+        for rewrite in rewrites.into_iter().rev() {
+            let parts: Vec<Clause> = output
+                .drain(rewrite.start..rewrite.start + rewrite.count)
+                .collect();
+            let reading: String = parts.iter().map(|c| c.reading.as_str()).collect();
+            let mut candidates = rewrite.forms;
+            for part in &parts {
+                for candidate in &part.candidates {
+                    if !candidates.contains(candidate) {
+                        candidates.push(candidate.clone());
+                    }
+                }
+            }
+            let original: String = parts.iter().map(|c| c.text()).collect();
+            if !candidates.contains(&original) {
+                candidates.insert(1.min(candidates.len()), original);
+            }
+            let mut clause = Clause::new(reading, candidates);
+            clause.english = parts.iter().all(|c| c.english);
+            output.insert(rewrite.start, clause);
+        }
+        output
+    }
+    /// 変換エンジンの文節が無いときの、読み全体への敬語変換。
+    /// 表示と確定にだけ使い、内部の読み・候補生成には混ぜない。
+    fn keigo_text(&self) -> Option<String> {
+        if !self.settings.boolean("KeigoMode")
+            || self.is_converting()
+            || self.explicit.is_some()
+            || self.function_key != 0
+            || !self.live_clauses.is_empty()
+            || self.direct
+            || self.private
+            || self.raw.is_empty()
+        {
+            return None;
+        }
+        let reading = self.reading();
+        if reading.chars().any(|c| c.is_ascii_alphabetic())
+            || !reading.chars().any(crate::linguistics::kana)
+        {
+            return None;
+        }
+        let shown = self.display(false);
+        let rewrites = keigo::propose(&[(reading, shown.clone(), false)], &self.before);
+        let rewrite = rewrites.into_iter().next()?;
+        let text = rewrite.forms.into_iter().next()?;
+        (text != shown).then_some(text)
+    }
     pub fn update_live_conversion(&mut self, mut clauses: Vec<Clause>) -> bool {
-        let _romaji = romaji::Scope::new(self.custom_romaji.clone());
+        let _romaji = romaji::Scope::new(self.romaji_table());
         let Some(reading) = self.live_reading() else {
             return false;
         };
@@ -2237,7 +2427,7 @@ impl Session {
             return false;
         }
         self.rank_clauses(&mut clauses);
-        self.live_clauses = clauses;
+        self.live_clauses = self.keigo_clauses(clauses);
         true
     }
     /// Accept segments only when they cover the entire current reading.
@@ -2322,7 +2512,7 @@ impl Session {
         if !self.raw.is_empty() && self.v130_conversion() {
             return true;
         }
-        let _romaji = romaji::Scope::new(self.custom_romaji.clone());
+        let _romaji = romaji::Scope::new(self.romaji_table());
         let whole_reading: String = clauses
             .iter()
             .map(|clause| clause.reading.as_str())
@@ -2874,8 +3064,23 @@ impl Session {
         } else {
             ch
         };
+        // CapsLock が ON でも、設定「CapsLock で大文字を入力」が OFF なら
+        // 英字の大小を Shift の側にそろえる (CapsLock のまま日本語に変換
+        // したい人向け。#2426)。フロントは caps_lock を知らせる。
+        let ch = if self.caps_lock
+            && !self.settings.boolean("CapsLockTypesCapitals")
+            && ((0x41..=0x5a).contains(&ch) || (0x61..=0x7a).contains(&ch))
+        {
+            if modifiers & 1 != 0 {
+                ch & !0x20
+            } else {
+                ch | 0x20
+            }
+        } else {
+            ch
+        };
         let _probes = romaji::probes::Scope::new(self.probe_cache.clone());
-        let _romaji = romaji::Scope::new(self.custom_romaji.clone());
+        let _romaji = romaji::Scope::new(self.romaji_table());
         if ch < 0 || char::from_u32(ch as u32).is_none() {
             return self.result(false);
         }
@@ -2957,6 +3162,9 @@ impl Session {
             && !self.uses_kana()
             && modifiers & 14 == 0
             && self.sigil.passes(c)
+            // 設定「@ の後ろを英語にする」が OFF なら、@ はそのまま渡さず
+            // 日本語の入力として始める (@tanakasan → @田中さん。#2732)。
+            && (c != '@' || self.settings.boolean("EnglishMentions"))
         {
             let passes_slash = self.code_input
                 && !self.code_japanese
@@ -3334,7 +3542,12 @@ impl Session {
                 if self.settings.boolean("TabConversion")
                     && modifiers & 1 == 0
                     && !self.space_commits_alphanumeric()
-                    && !self.ends_in_english()
+                    && (!self.ends_in_english()
+                        || (crate::utility_candidates::is_utility_raw(
+                            &self.raw,
+                            chrono::Local::now().naive_local(),
+                            self.settings.text("TimeZone"),
+                        ) || self.clipboard_raw()))
                 {
                     self.begin_conversion(vec![]);
                     self.tab_started_conversion = self.is_converting();
@@ -3388,6 +3601,11 @@ impl Session {
                 if !self.is_converting()
                     && !self.settings.boolean("SeparateKeyRoles")
                     && self.ends_in_english()
+                    && !(crate::utility_candidates::is_utility_raw(
+                        &self.raw,
+                        chrono::Local::now().naive_local(),
+                        self.settings.text("TimeZone"),
+                    ) || self.clipboard_raw())
                 {
                     self.space_started_conversion = true;
                     self.explicit = Some(self.display(true) + " ");
@@ -3414,6 +3632,11 @@ impl Session {
                     && (self.dictionary().known_english(&self.raw)
                         || self.dictionary().english_context(&self.before)
                             && self.raw.bytes().all(|c| c.is_ascii_alphabetic()))
+                    && !(crate::utility_candidates::is_utility_raw(
+                        &self.raw,
+                        chrono::Local::now().naive_local(),
+                        self.settings.text("TimeZone"),
+                    ) || self.clipboard_raw())
                 {
                     self.space_started_conversion = true;
                     self.explicit = Some(self.raw.clone() + " ");
@@ -3447,7 +3670,10 @@ impl Session {
                         expansion: None,
                     });
                 }
-                if modifiers & 1 != 0 {
+                // ATOK と同じ矢印キー (#2426): ← → で区切りを変え、
+                // Shift + ← → で文節を移る (通常と Shift の意味が逆)。
+                let resize = (modifiers & 1 != 0) != self.settings.boolean("AtokConversionKeys");
+                if resize {
                     self.resize_clause(vk == 0x27);
                 } else {
                     self.selected_clause = if vk == 0x25 {
@@ -3472,6 +3698,10 @@ impl Session {
                     }
                 }
                 self.result(true)
+            }
+            // ATOK と同じ矢印キーでは ↓ で選んだ文節までを確定する (#2426)。
+            0x28 if self.is_converting() && self.settings.boolean("AtokConversionKeys") => {
+                self.commit_through_selected_clause()
             }
             0x26 | 0x28 | 0x09 if self.is_converting() => {
                 self.cycle(if vk == 0x26 || vk == 0x09 && modifiers & 1 != 0 {
@@ -3651,7 +3881,7 @@ impl Session {
                         &self.display(false),
                     ));
                 }
-                if self.raw.is_empty() && self.custom_romaji.is_some() && !self.uses_kana() {
+                if self.raw.is_empty() && self.romaji_table().is_some() && !self.uses_kana() {
                     self.edited_units = Some(Default::default());
                 }
                 if let Some(units) = self.edited_units.as_mut() {
@@ -3681,6 +3911,34 @@ impl Session {
                 result
             }
         }
+    }
+    /// 選んだ文節までを確定し、残りを入力に戻す。最後の文節なら全部確定する。
+    fn commit_through_selected_clause(&mut self) -> SessionResult {
+        if self.clauses.is_empty() || self.selected_clause + 1 >= self.clauses.len() {
+            return self.commit();
+        }
+        let rest = self.clauses.split_off(self.selected_clause + 1);
+        let remaining: String = rest
+            .iter()
+            .map(|c| {
+                if c.english {
+                    c.raw.as_deref().unwrap_or(&c.reading)
+                } else {
+                    &c.reading
+                }
+            })
+            .collect();
+        self.raw = self
+            .clauses
+            .iter()
+            .map(|c| c.raw.as_deref().unwrap_or(&c.reading))
+            .collect();
+        self.typed_keys = self.raw.chars().map(|c| (0, c, false)).collect();
+        let mut result = self.commit();
+        self.raw = remaining;
+        self.typed_keys = self.raw.chars().map(|c| (0, c, false)).collect();
+        result.view = self.result(true).view;
+        result
     }
     fn cycle(&mut self, direction: i32) {
         self.chosen_conversion = true;
@@ -4264,5 +4522,210 @@ impl Session {
             self.skk.candidates = self.skk_dictionary.lookup(&self.skk.lookup_key()).to_vec();
             self.skk.selected = 0;
         }
+    }
+}
+
+#[cfg(test)]
+mod upstream_sync_tests {
+    use super::*;
+
+    fn typed(raw: &str, settings: &[(&str, serde_json::Value)]) -> Session {
+        let mut session = Session::default();
+        session
+            .settings
+            .set("LiveConversion", serde_json::json!(false))
+            .unwrap();
+        for (name, value) in settings {
+            session.settings.set(name, value.clone()).unwrap();
+        }
+        for c in raw.chars() {
+            session.key(0, c as i32, 0);
+        }
+        session
+    }
+
+    #[test]
+    fn quotes_stay_half_width_in_japanese_by_default() {
+        // #3066: 日本語の中で打った " と ' は半角のまま確定する。
+        let mut session = typed("nihongo\"tesuto\"desu", &[]);
+        assert_eq!(session.display(false), "にほんご\"てすと\"です");
+        assert_eq!(session.commit().commits[0].text, "にほんご\"てすと\"です");
+        let session = typed("nihongo'tesuto'desu", &[]);
+        assert_eq!(session.display(false), "にほんご'てすと'です");
+    }
+
+    #[test]
+    fn symbol_forms_choose_quote_pairs_and_widths() {
+        // #3045: 設定「記号の形」で引用符を開きと閉じの組で選べる。
+        let session = typed(
+            "nihongo\"tesuto\"desu'tesuto'",
+            &[("Symbols", serde_json::json!({"\"\"": "“”", "''": "‘’"}))],
+        );
+        assert_eq!(session.display(false), "にほんご“てすと”です‘てすと’");
+        let session = typed(
+            "nihongo\"tesuto\"desu",
+            &[("Symbols", serde_json::json!({"\"\"": "〝〟"}))],
+        );
+        assert_eq!(session.display(false), "にほんご〝てすと〟です");
+        // 前で開いたままの引用符は、最初を閉じの形にする。
+        let mut session = typed(
+            "tesuto\"desu",
+            &[("Symbols", serde_json::json!({"\"\"": "“”"}))],
+        );
+        session.set_context(Some("彼は“"), None);
+        assert_eq!(session.display(false), "てすと”です");
+        // 幅の選択: ! を半角のまま、: を全角に、[ ] を角括弧に。
+        let session = typed(
+            "nihongo!tesuto:tesuto[tesuto]",
+            &[(
+                "Symbols",
+                serde_json::json!({"!": "!", ":": "：", "[]": "［］"}),
+            )],
+        );
+        assert_eq!(session.display(false), "にほんご!てすと：てすと［てすと］");
+        // / の ・ はかなのすぐ後ろだけ。英字の後ろは / のまま。
+        let session = typed(
+            "iroha/nihongo",
+            &[("Symbols", serde_json::json!({"/": "・"}))],
+        );
+        assert_eq!(session.display(false), "いろは・にほんご");
+    }
+
+    #[test]
+    fn live_conversion_starts_at_two_mora() {
+        // #1951: ライブ変換はかな2文字 (2拍) から。きょ は1拍。
+        for (raw, expected) in [
+            ("kita", Some("きた")),
+            ("rikai", Some("りかい")),
+            ("hashi", Some("はし")),
+            ("ka", None),
+            ("kyo", None),
+            ("kyou", Some("きょう")),
+            ("hello", None),
+        ] {
+            let mut session = Session::default();
+            for c in raw.chars() {
+                session.key(0, c as i32, 0);
+            }
+            assert_eq!(session.live_reading().as_deref(), expected, "{raw}");
+        }
+    }
+
+    #[test]
+    fn english_mentions_setting_controls_at_sign() {
+        // #2732: 既定 ON は @ の後ろを英語のまま渡す。OFF は日本語で打てる。
+        let mut session = Session::default();
+        assert!(!session.key(0, '@' as i32, 0).consumed);
+        let mut session = typed(
+            "@tanakasan",
+            &[("EnglishMentions", serde_json::json!(false))],
+        );
+        assert_eq!(session.display(false), "@たなかさn");
+        assert_eq!(session.reading(), "@たなかさん");
+        assert_eq!(session.commit().commits[0].text, "@たなかさん");
+    }
+
+    #[test]
+    fn azik_romaji_table_setting() {
+        // #2027: 設定「ローマ字の表」で AZIK を選べる。
+        let session = typed("kzjiktba", &[("RomajiTable", serde_json::json!("Azik"))]);
+        assert_eq!(session.display(false), "かんじことば");
+        let session = typed("kzji", &[]);
+        assert_ne!(session.display(false), "かんじ");
+    }
+
+    #[test]
+    fn caps_lock_types_capitals_only_when_setting_is_on() {
+        // #2426: 本家の契約テストと同じ例。OFF: KA + Shift+n → かN。
+        for (on, expected) in [(false, "かN"), (true, "KAn")] {
+            let mut session = Session::default();
+            session
+                .settings
+                .set("LiveConversion", serde_json::json!(false))
+                .unwrap();
+            session
+                .settings
+                .set("CapsLockTypesCapitals", serde_json::json!(on))
+                .unwrap();
+            session.caps_lock = true;
+            for c in "KA".chars() {
+                session.key(c as i32, c as i32, 0);
+            }
+            session.key('N' as i32, 'n' as i32, 1);
+            assert_eq!(session.display(false), expected, "on={on}");
+        }
+    }
+
+    #[test]
+    fn keigo_mode_rewrites_in_real_time_and_space_reverts() {
+        // #2385: 既定 OFF。ON で りょうかい → 承知いたしました。
+        let session = typed("ryoukai", &[]);
+        assert_eq!(session.display(false), "りょうかい");
+        let mut session = typed("ryoukai", &[("KeigoMode", serde_json::json!(true))]);
+        assert_eq!(session.result(false).view.unwrap().text, "承知いたしました");
+        // Space で元の表現の候補に戻せる。
+        session.key(0x20, 0x20, 0);
+        assert!(session.is_converting());
+        let view = session.result(false).view.unwrap();
+        assert!(
+            view.candidates
+                .iter()
+                .any(|c| c.contains("了解") || c.contains("りょうかい")),
+            "{:?}",
+            view.candidates
+        );
+        // Enter (確定) は敬語のまま。
+        let mut session = typed("ryoukai", &[("KeigoMode", serde_json::json!(true))]);
+        assert_eq!(session.commit().commits[0].text, "承知いたしました");
+        // ライブ変換の文節にも効き、元の候補が残る。
+        let mut session = Session::default();
+        session
+            .settings
+            .set("KeigoMode", serde_json::json!(true))
+            .unwrap();
+        for c in "ryoukai".chars() {
+            session.key(0, c as i32, 0);
+        }
+        assert!(session
+            .update_live_conversion(vec![Clause::new("りょうかい".into(), vec!["了解".into()],)]));
+        assert_eq!(session.display(false), "承知いたしました");
+        session.begin_conversion(vec![]);
+        let view = session.result(false).view.unwrap();
+        assert_eq!(view.candidates[0], "承知いたしました");
+        assert!(
+            view.candidates.contains(&"了解".to_owned()),
+            "{:?}",
+            view.candidates
+        );
+    }
+
+    #[test]
+    fn atok_conversion_keys_swap_arrows_and_down_commits() {
+        // #2426: ← → で区切り、Shift + ← → で文節移動、↓ で部分確定。
+        let mut session = Session::default();
+        session
+            .settings
+            .set("AtokConversionKeys", serde_json::json!(true))
+            .unwrap();
+        for c in "nihongodesu".chars() {
+            session.key(0, c as i32, 0);
+        }
+        let clauses = vec![
+            Clause::new("にほんご".into(), vec!["日本語".into()]),
+            Clause::new("です".into(), vec!["です".into()]),
+        ];
+        assert!(session.update_live_conversion(clauses));
+        session.begin_conversion(vec![]);
+        assert!(session.is_converting());
+        // Shift + → で次の文節へ移る (通常は区切り変更)。
+        session.key(0x27, 0, 1);
+        assert_eq!(session.result(false).view.unwrap().selected_clause, 1);
+        // Shift + ← で戻る。
+        session.key(0x25, 0, 1);
+        assert_eq!(session.result(false).view.unwrap().selected_clause, 0);
+        // ↓ で選んだ文節まで確定し、残りが入力に残る。
+        let result = session.key(0x28, 0, 0);
+        assert_eq!(result.commits[0].text, "日本語");
+        assert_eq!(session.display(false), "です");
     }
 }

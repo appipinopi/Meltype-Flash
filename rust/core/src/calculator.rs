@@ -9,14 +9,15 @@ pub fn evaluate(expression: &str) -> Option<String> {
         .replace('÷', "/")
         .replace('＋', "+")
         .replace('－', "-")
+        .replace('＾', "^")
         .replace(' ', "");
     if text.is_empty()
         || text.len() > 80
-        || !text.bytes().any(|b| b"+-*/".contains(&b))
+        || !text.bytes().any(|b| b"+-*/^".contains(&b))
         || !text.bytes().any(|b| b.is_ascii_digit())
         || !text
             .bytes()
-            .all(|b| b.is_ascii_digit() || b"+-*/().".contains(&b))
+            .all(|b| b.is_ascii_digit() || b"+-*/^().".contains(&b))
     {
         return None;
     }
@@ -51,27 +52,35 @@ pub fn evaluate(expression: &str) -> Option<String> {
                 self.i += 1;
                 return Some(-self.unary()?);
             }
-            if self.text.get(self.i) == Some(&b'(') {
+            let mut value = if self.text.get(self.i) == Some(&b'(') {
                 self.i += 1;
                 let v = self.sum()?;
                 if self.text.get(self.i) != Some(&b')') {
                     return None;
                 }
                 self.i += 1;
-                return Some(v);
-            }
-            let start = self.i;
-            while self
-                .text
-                .get(self.i)
-                .is_some_and(|b| b.is_ascii_digit() || *b == b'.')
-            {
+                v
+            } else {
+                let start = self.i;
+                while self
+                    .text
+                    .get(self.i)
+                    .is_some_and(|b| b.is_ascii_digit() || *b == b'.')
+                {
+                    self.i += 1;
+                }
+                std::str::from_utf8(&self.text[start..self.i])
+                    .ok()?
+                    .parse()
+                    .ok()?
+            };
+            // べき乗は乗除より優先し、右結合 (2^3^2 = 2^(3^2))。指数の符号も読む (2^-1)。
+            if self.text.get(self.i) == Some(&b'^') {
                 self.i += 1;
+                let exponent = self.unary()?;
+                value = value.powf(exponent);
             }
-            std::str::from_utf8(&self.text[start..self.i])
-                .ok()?
-                .parse()
-                .ok()
+            Some(value)
         }
     }
     let mut p = Parser {
@@ -86,4 +95,26 @@ pub fn evaluate(expression: &str) -> Option<String> {
     let result = format!("{rounded:.10}");
     let result = result.trim_end_matches('0').trim_end_matches('.');
     Some(result.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::evaluate;
+
+    #[test]
+    fn power_binds_tighter_than_product_and_is_right_associative() {
+        assert_eq!(evaluate("2^10").as_deref(), Some("1024"));
+        assert_eq!(evaluate("2^3^2").as_deref(), Some("512"));
+        assert_eq!(evaluate("3*6^2/4").as_deref(), Some("27"));
+        assert_eq!(evaluate("-2^10").as_deref(), Some("-1024"));
+        assert_eq!(evaluate("(-2)^10").as_deref(), Some("1024"));
+        assert_eq!(evaluate("2^-1").as_deref(), Some("0.5"));
+        assert_eq!(evaluate("0^0").as_deref(), Some("1"));
+        assert_eq!(evaluate("2＾10").as_deref(), Some("1024"));
+        assert_eq!(evaluate("5^20").as_deref(), Some("95367431640625"));
+        assert_eq!(evaluate("10^15"), None);
+        assert_eq!(evaluate("2^"), None);
+        assert_eq!(evaluate("^2"), None);
+        assert_eq!(evaluate("(-2)^0.5"), None);
+    }
 }

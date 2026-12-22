@@ -86,7 +86,21 @@ impl Store {
                     && !reading.contains(['\t', '\r', '\n'])
                     && !word.contains(['\t', '\r', '\n'])
                 {
-                    dictionary.push_str(&format!("{reading}\t{word}\n"));
+                    // 分類がある語は上流 userdict.txt の 4 列
+                    // (読み・単語・品詞・分類) で書く。
+                    let category = crate::user_dictionary::category_of(
+                        &state.preferences.user_dictionary_categories,
+                        reading,
+                        word,
+                    );
+                    if category.is_empty() {
+                        dictionary.push_str(&format!("{reading}\t{word}\n"));
+                    } else {
+                        dictionary.push_str(&format!(
+                            "{reading}\t{word}\t{}\t{category}\n",
+                            crate::user_dictionary::UserWord::NOUN
+                        ));
+                    }
                 }
             }
         }
