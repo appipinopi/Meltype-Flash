@@ -93,22 +93,13 @@ def normalize_markdown(text):
     return re.sub(r"\n{3,}", "\n\n", text).strip() + "\n"
 
 
-def collapse_details(body):
-    """変更一覧と測定結果を閉じ、配布先と確認範囲を先に表示する。"""
-    for heading, following, summary in (
-        ("## 変更内容", "## ビルドと確認範囲", "▶ 詳細な変更内容"),
-        ("## ベンチマーク", None, "▶ ベンチマーク"),
-    ):
-        before, content = body.split(heading + "\n", 1)
-        if following:
-            content, after = content.split(following + "\n", 1)
-            after = following + "\n" + after
-        else:
-            after = ""
-        if not content.lstrip().startswith("<details>"):
-            content = f"\n<details>\n<summary>{summary}</summary>\n\n{content.strip()}\n\n</details>\n\n"
-        body = before + heading + "\n" + content + after
-    return normalize_markdown(body)
+def collapse_benchmark(body):
+    """変更内容はそのまま表示し、長大な測定結果だけを閉じる。"""
+    heading = "## ベンチマーク"
+    before, content = body.split(heading + "\n", 1)
+    if not content.lstrip().startswith("<details>"):
+        content = f"\n<details>\n<summary>▶ ベンチマーク</summary>\n\n{content.strip()}\n\n</details>\n\n"
+    return normalize_markdown(before + heading + "\n" + content)
 
 
 def validate_assets(directory):
@@ -226,7 +217,7 @@ def compose_body(tag, sha, benchmark, media_sha, changes):
                 base = f"https://raw.githubusercontent.com/{REPO}/{media_sha}/{tag}/"
                 rows += [f"![{name}]({base}{name})", "", f"[拡大表示（SVG）]({base}{Path(name).with_suffix('.svg')})", ""]
         rows += ["測定レポート・画像・生データのダウンロード用アセットは添付していません。", ""]
-    body = collapse_details(normalize_markdown("\n".join(rows)))
+    body = collapse_benchmark(normalize_markdown("\n".join(rows)))
     if re.search(r"\]\((?!https://)[^)]+\)", body):
         raise ValueError("本文にローカルファイルへのリンクがあります")
     return title, body
