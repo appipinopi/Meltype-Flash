@@ -14,6 +14,8 @@ mod dialogs;
 mod discord;
 mod i18n;
 mod lifecycle;
+#[cfg(target_os = "linux")]
+mod linux_update;
 mod markdown;
 mod metadata;
 #[cfg(windows)]
@@ -37,6 +39,30 @@ fn main() -> eframe::Result {
     #[cfg(windows)]
     if let Some(code) = startup::command_line(&std::env::args_os().skip(1).collect::<Vec<_>>()) {
         std::process::exit(code);
+    }
+    // Linux のバックグラウンド更新。タイマーやログイン時の起動から呼ばれ、
+    // 設定画面は出さない。
+    #[cfg(target_os = "linux")]
+    {
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        if args
+            .first()
+            .is_some_and(|arg| arg == linux_update::BACKGROUND_ARG)
+        {
+            let result = match args.as_slice() {
+                [_, root, binary_dir, version] => linux_update::background_run(
+                    std::path::Path::new(root),
+                    std::path::Path::new(binary_dir),
+                    version,
+                ),
+                _ => Err("バックグラウンド更新の引数が不正です".into()),
+            };
+            if let Err(error) = result {
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
+            return Ok(());
+        }
     }
     // 同意が済んでいないときは、設定画面を出して同意を待つ。
     // 起動の確認・導入などの引数は上の時点で終了している。
@@ -451,32 +477,20 @@ impl App {
                     })
                     .map_err(|e| e.to_string())?;
                 let root = &self.store.directory;
-                let service = root.join("background-updates.py");
-                meltype_core::storage::atomic_write(
-                    &service,
-                    include_bytes!("../../linux-background-updates.py"),
-                )
-                .map_err(|e| e.to_string())?;
-                meltype_core::storage::atomic_write(
-                    &root.join("update-linux.py"),
-                    include_bytes!("../../update-linux.py"),
-                )
-                .map_err(|e| e.to_string())?;
                 let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-                let output = std::process::Command::new("python3")
-                    .arg(service)
-                    .arg(if self.settings.boolean("AutoUpdate") {
-                        "enable"
-                    } else {
-                        "disable"
-                    })
-                    .arg(root)
-                    .arg(exe.parent().ok_or("アプリの場所が不明です")?)
-                    .arg(env!("CARGO_PKG_VERSION"))
-                    .output()
-                    .map_err(|e| e.to_string())?;
-                if !output.status.success() {
-                    return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+                linux_update::configure(
+                    root,
+                    exe.parent().ok_or("アプリの場所が不明です")?,
+                    env!("CARGO_PKG_VERSION"),
+                    self.settings.boolean("AutoUpdate"),
+                )?;
+                // 旧版がデータフォルダーに置いた更新スクリプトはもう使わない。
+                for name in ["background-updates.py", "update-linux.py"] {
+                    match std::fs::remove_file(root.join(name)) {
+                        Ok(()) => {}
+                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                        Err(error) => return Err(error.to_string()),
+                    }
                 }
                 Ok(())
             })();

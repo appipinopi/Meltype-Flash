@@ -30,11 +30,16 @@ roxmltree = "0.20"
 meltype-ai = { path = "../ai", default-features = false, features = ["download"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+meltype-ai = { path = "../ai", default-features = false, features = ["download"] }
 # 利用状況の集計 (Aptabase)。Linux の設定画面から HTTPS で送る。
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 tokio = { version = "1", features = ["rt", "time", "net"] }
+# Linux の更新確認とバックグラウンド更新の排他。
+ureq = "=3.5.1"
+fs2 = "0.4"
 
 [target.'cfg(windows)'.dependencies]
+meltype-ai = { path = "../ai", default-features = false, features = ["download"] }
 # 利用状況の集計 (Aptabase)。Windows の設定画面から HTTPS で送る。
 reqwest = { version = "0.12", features = ["json"] }
 tokio = { version = "1", features = ["full"] }
