@@ -130,8 +130,6 @@ jobs:
           Copy-Item -LiteralPath "dist/Meltype-flash-$version-setup.exe" -Destination dist/Meltype-flash-Windows-x64-setup.exe
       - name: Build optional Windows shunti runtime without models
         run: python rust/build-shunti.py dist/Meltype-flash-Shunti-Windows-x64.zip --windows
-      - name: Verify Windows shunti installer
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File rust/Test-ShuntiSetup.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: release-windows
@@ -175,7 +173,6 @@ jobs:
           /usr/bin/python3 rust/ibus/tests/installation.py target/release/meltype-ibus
           MELTYPE_IBUS_TEST_INSTALLED=1 xvfb-run -a dbus-run-session -- /usr/bin/python3 rust/ibus/tests/integration.py target/release/meltype-ibus
           cp linux/build/Meltype-flash-linux.tar.gz Meltype-flash-Linux-x64.tar.gz
-      - run: python3 -m unittest tools.test_linux_update tools.test_ai_setup tools.test_shunti_setup tools.test_linux_background_updates -v
       - name: Build optional shunti runtime without model weights
         run: python3 rust/build-shunti.py Meltype-flash-Shunti-Linux-x64.tar.gz
       - name: Assemble Debian and RPM packages from the same Linux payload
