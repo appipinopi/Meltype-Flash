@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 appipinopi
-import hashlib
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -21,22 +20,10 @@ def load(name, path):
 
 
 linux = load('package_linux', 'rust/package-linux.py')
-release = load('extend_release', 'tools/extend-flash-release.py')
 ios = load('package_ios', 'ios/package.py')
 
 
 class DistributionTests(unittest.TestCase):
-    def test_checksums_reject_corruption(self):
-        with tempfile.TemporaryDirectory() as directory:
-            asset = Path(directory) / 'example.zip'
-            asset.write_bytes(b'actual')
-            sums = Path(directory) / 'SHA256SUMS.txt'
-            sums.write_text(hashlib.sha256(b'actual').hexdigest() + '  example.zip\n')
-            release.verify(asset, sums)
-            asset.write_bytes(b'changed')
-            with self.assertRaisesRegex(ValueError, 'SHA256'):
-                release.verify(asset, sums)
-
     def test_linux_architecture_and_debian_contents(self):
         with tempfile.TemporaryDirectory() as directory:
             bundle = Path(directory) / 'bundle'
@@ -132,12 +119,6 @@ class DistributionTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, 'build failed'):
                     linux.package(bundle, output, '1.0.0', 'amd64')
             self.assertFalse(output.exists())
-
-    def test_partial_release_is_never_uploaded(self):
-        with tempfile.TemporaryDirectory() as directory, patch.object(release.subprocess, 'run') as invoke:
-            with self.assertRaisesRegex(ValueError, 'distribution'):
-                release.publish('flash-v0.1.0-preview.2', directory)
-            invoke.assert_not_called()
 
     def test_ipa_requires_device_and_preserves_keyboard_extension(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -26,7 +26,7 @@ xcodebuild -project ios/MeltypeFlash.xcodeproj -scheme MeltypeFlash \
 macOS上で、公証へ提出したものと同じ署名済み `.app` と公証後のADPを指定します。次の環境変数には実際のファイルの場所・App Store ConnectのApple ID・開発者表示名・公開URL・公開日を設定してください。`PAL_ADP_MANIFEST_URL` は公開したADPの `manifest.json` へのURL、`PAL_ICON_URL` は公開したPNGアイコンへのURLです。画像をGitHub ReleaseのAssetsへ添付する必要はありません。
 
 ```sh
-python3 ios/altstore-pal.py \
+cargo run -p meltype-cli --example altstore-pal -- \
   --app "$PAL_SUBMITTED_APP" \
   --adp "$PAL_EXTRACTED_ADP" \
   --tag flash-v1.0.0 \
@@ -53,7 +53,7 @@ Exploreへの掲載は配布できることを確認した後の任意の手順�
 ## ローカル検査
 
 ```sh
-python3 -m unittest discover -s ios -p 'test_altstore_pal.py' -v
+cargo test -p meltype-cli --example altstore-pal
 ```
 
 テストは模擬アプリと模擬ADPでメタデータと拒否条件を確認します。Appleによる公証や実機への配布を確認するものではありません。

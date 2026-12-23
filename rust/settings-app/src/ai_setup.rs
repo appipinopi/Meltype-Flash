@@ -131,97 +131,6 @@ impl AiSetup {
         None
     }
 }
-#[cfg(not(target_os = "macos"))]
-fn run_installer(
-    root: &Path,
-    shunti: bool,
-    model: Option<&meltype_core::ai_catalog::Model>,
-) -> Result<Value, String> {
-    use std::io::Write as _;
-    let mut spec = tempfile::NamedTempFile::new().map_err(|e| e.to_string())?;
-    if let Some(model) = model {
-        spec.write_all(&serde_json::to_vec(model).unwrap())
-            .map_err(|e| e.to_string())?;
-    }
-    let spec = spec.into_temp_path();
-    #[cfg(windows)]
-    let output = {
-        use std::{
-            io::Write,
-            os::windows::{ffi::OsStringExt, process::CommandExt},
-        };
-        let mut system = vec![0u16; 32768];
-        let n = unsafe {
-            windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW(
-                system.as_mut_ptr(),
-                system.len() as u32,
-            )
-        } as usize;
-        if n == 0 || n >= system.len() {
-            return Err("Windowsフォルダーを取得できません".into());
-        }
-        let shell = std::path::PathBuf::from(std::ffi::OsString::from_wide(&system[..n]))
-            .join("WindowsPowerShell/v1.0/powershell.exe");
-        let mut script = tempfile::Builder::new()
-            .prefix("Meltype-ai-")
-            .suffix(".ps1")
-            .tempfile()
-            .map_err(|e| e.to_string())?;
-        script
-            .write_all(if shunti {
-                include_bytes!("../../Setup-Shunti.ps1")
-            } else {
-                include_bytes!("../../Setup-AI.ps1")
-            })
-            .map_err(|e| e.to_string())?;
-        script.flush().map_err(|e| e.to_string())?;
-        // Close the write handle before Windows PowerShell opens the script.
-        let script_path = script.into_temp_path();
-        let mut command = std::process::Command::new(shell);
-        command
-            .env_remove("PSModulePath")
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-File",
-            ])
-            .arg(script_path.as_os_str())
-            .arg("-Root")
-            .arg(root);
-        if model.is_some() {
-            command.arg("-ModelSpec").arg(&spec);
-        }
-        command.creation_flags(0x08000000).output()
-    };
-    #[cfg(not(windows))]
-    let output = {
-        let mut command = std::process::Command::new("python3");
-        command
-            .args([
-                "-c",
-                if shunti {
-                    include_str!("../../setup-shunti-linux.py")
-                } else {
-                    include_str!("../../setup-ai-linux.py")
-                },
-            ])
-            .arg(root);
-        if model.is_some() {
-            command.arg(&spec);
-        }
-        command.output()
-    };
-    let output = output.map_err(|e| e.to_string())?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
-    }
-    let paths: Value = serde_json::from_slice(&output.stdout)
-        .map_err(|e| format!("作成結果を読み取れません: {e}"))?;
-    Ok(paths)
-}
-
 #[cfg(test)]
 fn verified_paths(root: &Path, model: &meltype_core::ai_catalog::Model) -> Result<Value, String> {
     verified_paths_while(root, model, || true)
@@ -361,15 +270,12 @@ fn install_model(
     shunti: bool,
     model: Option<&meltype_core::ai_catalog::Model>,
 ) -> Result<Value, String> {
-    #[cfg(target_os = "macos")]
-    let paths = meltype_ai::packages::install_macos_variant(
+    let paths = meltype_ai::packages::install_variant(
         root,
         shunti,
         model.map(|m| serde_json::to_value(m).unwrap()).as_ref(),
     )
     .map_err(|e| e.to_string())?;
-    #[cfg(not(target_os = "macos"))]
-    let paths = run_installer(root, shunti, model)?;
     for key in if shunti {
         &["helper"][..]
     } else {
@@ -452,7 +358,6 @@ mod tests {
         setup.request_model(&unavailable);
         assert!(!setup.confirm && setup.model.is_none());
     }
-    #[cfg(any(windows, target_os = "linux"))]
     #[test]
     fn installer_reuses_verified_files_and_rejects_tampering() {
         let root = tempfile::tempdir().unwrap();
@@ -461,10 +366,14 @@ mod tests {
         } else {
             "x64"
         };
-        let environment = root
-            .path()
-            .join("ai")
-            .join(format!("zenz-v3.1-b12125-{arch}"));
+        let environment = root.path().join("ai").join(format!(
+            "zenz-v3.1-b12125-{}{arch}",
+            if cfg!(target_os = "macos") {
+                "macos-"
+            } else {
+                ""
+            }
+        ));
         std::fs::create_dir_all(&environment).unwrap();
         let server = if cfg!(windows) {
             "llama-server.exe"

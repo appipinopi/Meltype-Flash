@@ -411,23 +411,9 @@ fn run_updater(action: &str, include_prerelease: bool) -> String {
 }
 #[cfg(target_os = "linux")]
 fn linux_update(apply: bool) -> String {
-    match std::process::Command::new("python3")
-        .args([
-            "-c",
-            include_str!("../../update-linux.py"),
-            if apply { "apply" } else { "check" },
-            env!("CARGO_PKG_VERSION"),
-        ])
-        .output()
-    {
-        Ok(output) if output.status.success() => {
-            String::from_utf8_lossy(&output.stdout).trim().to_owned()
-        }
-        Ok(output) => format!(
-            "更新できませんでした: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ),
-        Err(error) => format!("更新を起動できませんでした: {error}"),
+    match crate::linux_update::check_or_apply(apply, env!("CARGO_PKG_VERSION")) {
+        Ok(message) => message,
+        Err(error) => format!("更新できませんでした: {error}"),
     }
 }
 
