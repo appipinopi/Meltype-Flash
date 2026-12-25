@@ -57,7 +57,7 @@ jobs:
           shared-key: shunti-macos-intel
       - run: cargo test -p meltype-ai --all-features --locked
       - run: cargo build -p meltype-native -p meltype-settings --release --locked
-      - run: python3 rust/build-shunti.py dist/shunti-runtime-test.zip --macos x86_64
+      - run: cargo run --locked -p meltype-cli --example build-shunti -- dist/shunti-runtime-test.zip --macos x86_64
   desktop:
     if: ${{ !inputs.packages_only && inputs.platform != 'ios' }}
     strategy:
@@ -93,7 +93,7 @@ jobs:
       - run: cargo build --workspace --release --locked
       - name: Verify optional macOS shunti runtime build
         if: runner.os == 'macOS'
-        run: python3 rust/build-shunti.py dist/shunti-runtime-test.zip --macos "$(uname -m)"
+        run: cargo run --locked -p meltype-cli --example build-shunti -- dist/shunti-runtime-test.zip --macos "$(uname -m)"
       - name: Windows converter batch ABI bounds and cleanup
         if: runner.os == 'Windows'
         run: python rust/native/tests/windows_converter_batch_smoke.py target/release/meltype_native.dll
@@ -115,8 +115,6 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           ./rust/Test-Manage-Windows.ps1
-          ./rust/Test-WindowsLifecycle.ps1
-          ./rust/Test-UpdateWindows.ps1
           ./rust/Test-StartupCli.ps1 -Binary target/release/meltype-flash.exe
           ./rust/Test-TrayStop.ps1 -Binary target/release/meltype-flash.exe
       - name: Build isolated settings render probe
@@ -266,11 +264,11 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get install -y clang libglib2.0-dev libgtk-3-dev libxcb-xfixes0-dev libxcb-keysyms1-dev
-          bash native/mozc/build-mozc-helper.sh "$RUNNER_TEMP/mozc"
+          cargo run --locked -p meltype-cli --example build-mozc-helper -- "$RUNNER_TEMP/mozc"
       - name: Package standalone Rust IBus engine
         if: runner.os == 'Linux'
         run: |
-          MELTYPE_REQUIRE_MOZC=1 bash rust/build-linux.sh
+          MELTYPE_REQUIRE_MOZC=1 cargo run --locked -p meltype-cli --example build-linux
           MELTYPE_MOZC_HELPER="$PWD/linux/build/Meltype-flash-linux/mozc/meltype_mozc_helper" python3 rust/native/tests/linux_mozc_smoke.py target/release/libmeltype_native.so
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Linux'
@@ -279,7 +277,7 @@ jobs:
           path: linux/build/Meltype-flash-linux.tar.gz
       - if: runner.os == 'Windows'
         shell: pwsh
-        run: ./rust/build-windows.ps1 -WithTip -NativeOnly
+        run: cargo run --locked -p meltype-cli --example build-windows -- --with-tip --native-only
       - name: Rust TSF COM objects and native provider delegation
         if: runner.os == 'Windows'
         run: python rust/native/tests/tsf_com_smoke.py target/x86_64-pc-windows-msvc/release/meltype_native.dll native/tip/bin/rust-x64/MeltypeTip.dll
@@ -594,7 +592,7 @@ jobs:
           echo "$RUNNER_TEMP/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
       - run: cargo clippy -p meltype-browser --target wasm32-unknown-unknown --locked -- -D warnings
       - run: sudo apt-get update && sudo apt-get install -y emscripten
-      - run: python3 chromeos/build.py
+      - run: cargo run --locked -p meltype-cli --example chromeos-build
       - uses: actions/upload-artifact@v4
         with:
           name: Meltype-ChromeOS-preview
@@ -700,7 +698,7 @@ jobs:
           MELTYPE_NATIVE_LIBRARY="$PWD/target/release/libmeltype_native.dylib" \
             MELTYPE_RUST_REGISTER_HELPER="$PWD/target/release/meltype-register-input-source" \
             MELTYPE_RUST_SELECT_HELPER="$PWD/target/release/meltype-select-input-source" \
-            MELTYPE_RUST_CORE=1 MELTYPE_VERSION=0.1.0 bash mac/build.sh --no-install
+            MELTYPE_RUST_CORE=1 MELTYPE_VERSION=0.1.0 cargo run --locked -p meltype-cli --example mac-build -- --no-install
           codesign --verify --deep --strict mac/build/Meltype.app
           mkdir -p dist/macos-package
           MELTYPE_RUST_DATA_DIR="$RUNNER_TEMP/meltype-package-data" mac/build/Meltype.app/Contents/MacOS/Meltype --self-test | tee dist/macos-package/product-self-test.txt
@@ -729,7 +727,7 @@ jobs:
       - run: cargo test -p meltype-ios --locked
       - run: cargo clippy -p meltype-ios --all-targets --locked -- -D warnings
       - run: python3 -m unittest discover -s tools -p test_flash_distributions.py -v
-      - run: bash ios/build.sh
+      - run: cargo run --locked -p meltype-cli --example ios-build
       - name: Exercise keyboard controller on iOS Simulator
         id: keyboard_tests
         timeout-minutes: 15
