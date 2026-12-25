@@ -53,13 +53,13 @@ CLIは引数なしでstdinからJSONを1行ずつ受け取ります。`{"op":"ke
 
 ## OSとの接続
 
-Linux IBusのRust版は `bash rust/build-linux.sh` で `linux/build/Meltype-flash-linux/` と、実行権限を保持する配布用の `linux/build/Meltype-flash-linux.tar.gz` に組み立てます。ビルドには `libibus-1.0-dev` が必要で、実行時はシステムのIBus/GLibを利用します。Rust側のエンジンとOS接続は同じ実行ファイルに含まれ、Python、GI、別のRust DLLは実行時に不要です。既存のPython版は上流実装の参照用として残っています。fcitx5は引き続き既存C++アダプターです。
+Linux IBusのRust版は `cargo run --locked -p meltype-cli --example build-linux` で `linux/build/Meltype-flash-linux/` と、実行権限を保持する配布用の `linux/build/Meltype-flash-linux.tar.gz` に組み立てます。ビルドには `libibus-1.0-dev` が必要で、実行時はシステムのIBus/GLibを利用します。Rust側のエンジンとOS接続は同じ実行ファイルに含まれ、Python、GI、別のRust DLLは実行時に不要です。既存のPython版は上流実装の参照用として残っています。fcitx5は引き続き既存C++アダプターです。
 
 入力ソース用アイコンは元版の `linux/icon.png` をそのまま同梱し、登録XMLにインストール先の絶対パスを記録します。日本語・空白・引用符を含む配置先でも、アイコンの内容と登録パスをインストール試験で照合します。
 
-生成フォルダーで `sudo bash install.sh --system` を明示的に実行すると、`/usr/libexec/meltype-rust/ibus` にプログラムを置き、IBusが通常読み込む `/usr/share/ibus/component/meltype-rust.xml` を登録します。既存の上流版の登録やRustの設定・学習データは置き換えません。IBusの再起動や入力ソースの選択は行わず、サインインし直した後に「Meltype-FLASH」を選びます。`sudo bash /usr/libexec/meltype-rust/ibus/install.sh --system --uninstall` は専用マーカーと登録名を確認して配布ファイルを削除し、設定・学習と未知のファイルは保持します。`--prefix` は別の絶対パスへの配置用です。登録・削除は一時フォルダーだけで検証しています。
+生成フォルダーで `sudo ./meltype-flash --ibus-install --system` を明示的に実行すると、`/usr/libexec/meltype-flash/ibus` にプログラムを置き、IBusが通常読み込む `/usr/share/ibus/component/meltype-flash.xml` を登録します。既存の上流版の登録やRustの設定・学習データは置き換えません。IBusの再起動や入力ソースの選択は行わず、サインインし直した後に「Meltype-FLASH」を選びます。`sudo /usr/libexec/meltype-flash/ibus/meltype-flash --ibus-install --system --uninstall` は専用マーカーと登録名を確認して配布ファイルを削除し、設定・学習と未知のファイルは保持します。`--prefix` は別の絶対パスへの配置用です。登録・削除は一時フォルダーだけで検証しています。
 
-管理者権限を使わない `bash install.sh` はユーザーのデータフォルダーへ配置します。ただしIBusはこの登録先を通常は自動で読みません。この方式ではIBus起動前に `IBUS_COMPONENT_PATH` へ表示されたフォルダーとシステムの登録フォルダーを設定する必要があります。削除は `bash install.sh --uninstall` です。
+管理者権限を使わない `./meltype-flash --ibus-install` はユーザーのデータフォルダーへ配置します。ただしIBusはこの登録先を通常は自動で読みません。この方式ではIBus起動前に `IBUS_COMPONENT_PATH` へ表示されたフォルダーとシステムの登録フォルダーを設定する必要があります。削除は `./meltype-flash --ibus-install --uninstall` です。
 
 `meltype-ibus --version` は版を表示し、`--print-component` は実行ファイルの現在位置に対応するIBusのXMLを出力します。`--ibus` は登録されたIBusから起動される入口で、引数なしは検証用の動的コンポーネント登録です。どちらも通常のユーザー設定へ入力ソースを追加しません。Mozcヘルパーは `mozc/meltype_mozc_helper` または `MELTYPE_MOZC_HELPER` で指定します。ヘルパーを同梱できないビルドは内蔵補助辞書に限られ、元版の変換語彙とは同等ではありません。
 
@@ -67,9 +67,9 @@ Linux IBusのRust版は `bash rust/build-linux.sh` で `linux/build/Meltype-flas
 
 | OS | ビルド | 残っているOS固有コード・制限 |
 |---|---|---|
-| Windows x64/x86 | `./rust/build-windows.ps1 -WithTip` | Rust単体のTSF DLLとRust worker。MSVCリンカー／Windows SDKで元のアイコン・版情報を結合し、製品DLLにC++ソースをリンクしません。出力は `native/tip/bin/rust-x64` と `rust-x86`。自動インストールしません。Meltype-FLASH専用のCOM／入力プロファイルIDを使用します。旧Rust版の共有登録は自動変更しません。 |
-| macOS | `bash rust/build-desktop.sh` | Swift InputMethodKitシェルとazooKey変換エンジンを再利用。出力 `mac/build/Meltype.app`。インストールしません。 |
-| Linux | `bash rust/build-desktop.sh` | Rust IBus実行ファイル。出力 `linux/build/Meltype-flash-linux`。漢字変換には別途C++ Mozcヘルパーが必要です。fcitx5は既存C++アダプターを別途ビルドします。 |
+| Windows x64/x86 | `cargo run --locked -p meltype-cli --example build-windows -- --with-tip` | Rust単体のTSF DLLとRust worker。MSVCリンカー／Windows SDKで元のアイコン・版情報を結合し、製品DLLにC++ソースをリンクしません。出力は `native/tip/bin/rust-x64` と `rust-x86`。自動インストールしません。Meltype-FLASH専用のCOM／入力プロファイルIDを使用します。旧Rust版の共有登録は自動変更しません。 |
+| macOS | `cargo run --locked -p meltype-cli --example build-desktop` | Swift InputMethodKitシェルとazooKey変換エンジンを再利用。出力 `mac/build/Meltype.app`。インストールしません。 |
+| Linux | `cargo run --locked -p meltype-cli --example build-desktop` | Rust IBus実行ファイル。出力 `linux/build/Meltype-flash-linux`。漢字変換には別途C++ Mozcヘルパーが必要です。fcitx5は既存C++アダプターを別途ビルドします。 |
 | Android | [android/README.md](../android/README.md) | Java InputMethodServiceとJNI。補助辞書による変換。 |
 
 デスクトップの既存ビルド手順はそのままで、上記のRust用ビルドだけがRustエンジンを選びます。C APIは `rust/native/include/meltype.h` を参照。戻り値はmalloc由来で `meltype_free` で解放し、同一セッションの呼び出しを直列化してください。Macの変換コールバックはmalloc由来の文字列を返します。LinuxのMozcヘルパーには上流と同じC/US/RSプロトコルで接続し、応答のタイムアウトとサイズ制限を設けています。
@@ -118,7 +118,7 @@ Windowsのキー受信4入口（テスト押下・押下・テスト解放・解
 
 編集通知に伴うモード問い合わせと、応答からのコード行／英数表示の判定もRustへ移しました。コード対応アプリでコアが稼働している場合だけ、既存の編集セッションのcookieで入力欄を確認し、パスワード欄以外の周辺文字と最近の通過キーを送ります。新しい編集ロックや起動確認は行わず、接続アダプターへ元版と同じ100ms・任意要求の指定を渡します。この問い合わせの試験は指定値を検証し、実際の時間切れと切断は下記のワーカー接続試験で検証します。応答がinactiveならコード行／英数の両方を無効とし、状態を公開してから必要な場合だけ言語バーへ通知します。`tsf_mode_query_smoke.py` はx64/x86各13ケースで、期限後の選択移動と文字編集の区別、パスワード欄での通過キー情報の保持、読取り失敗、任意要求、状態公開と再入通知の順序、所有者の寿命を確認します。要求・表示状態の受渡しは実シェルの`mode_host.cpp`でも確認します。応答のJSON解析と残るキー・確定処理にはC++があり、実アプリでの入力確認は未完了です。
 
-Windowsのコア呼出しは、入力先プロセス内で直接実行する方式から、接続ごとの専用Rustワーカーへ移しました。`rust/build-windows.ps1 -WithTip` は各アーキテクチャの `MeltypeTip.dll` と `meltype-tip-worker.exe` を同じTSFフォルダーへ配置します。DLLだけの配置では動作しません。ワーカーは絶対パスからウィンドウを出さずに起動し、64KiBまでの要求・1MiBまでの応答を長さ付きで送受信します。呼出元は指定した時間だけ待ち、応答待ち・要求の書込み停止・期限後の応答を含む失敗ではWindows Job Objectでワーカーと子プロセスを終了します。接続内の未確定状態を捨て、古い応答を次の要求へ流用しません。通常要求の失敗後は3秒待って再接続し、任意要求の失敗にはその待機を設けません。別接続の入力は独立し、同じ接続への同時要求は待たずに失敗します。
+Windowsのコア呼出しは、入力先プロセス内で直接実行する方式から、接続ごとの専用Rustワーカーへ移しました。`cargo run --locked -p meltype-cli --example build-windows -- --with-tip` は各アーキテクチャの `MeltypeTip.dll` と `meltype-tip-worker.exe` を同じTSFフォルダーへ配置します。DLLだけの配置では動作しません。ワーカーは絶対パスからウィンドウを出さずに起動し、64KiBまでの要求・1MiBまでの応答を長さ付きで送受信します。呼出元は指定した時間だけ待ち、応答待ち・要求の書込み停止・期限後の応答を含む失敗ではWindows Job Objectでワーカーと子プロセスを終了します。接続内の未確定状態を捨て、古い応答を次の要求へ流用しません。通常要求の失敗後は3秒待って再接続し、任意要求の失敗にはその待機を設けません。別接続の入力は独立し、同じ接続への同時要求は待たずに失敗します。
 
 `tip_transport_smoke.py DLL WORKER FIXTURE` はx64/x86で各9ケースを確認します。停止する相手・stdinを読まない相手・不正／過大応答・切断・0ms期限・再接続・3秒の再試行抑止・子プロセスの終了・接続間の独立性を実プロセスで検証し、本番ワーカーでも日本語変換とセッション分離を確認します。試験用ワーカーは `build-transport-fixture.ps1` で作り、製品には同梱しません。`transport_host.cpp` は本番のC++ PipeClientから同梱ワーカーを発見し、変換・接続分離・期限／任意指定・応答の消去を確認します。待ち時間はOSのスケジューリングを含む実時間保証ではありません。終了前に完了した学習・設定の保存は保持されます。通常のアプリでの連続入力・性能・インストール後の実動確認は未完了です。
 

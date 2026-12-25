@@ -7,7 +7,7 @@
 1. 有料のApple Developerアカウントを用意し、App Store Connectで対象地域の代替マーケットプレイス配布に必要な契約・条件を確認します。
 2. [AltStoreの登録API](https://faq.altstore.io/developers/rest-api) でDeveloper IDを登録し、返されたセキュリティトークンを使ってApp Store ConnectにAltStore PALを追加します。トークン・Appleの認証情報・署名証明書はリポジトリに保存しません。
 3. 本体 `com.appipinopi.meltypeflash` と拡張 `com.appipinopi.meltypeflash.keyboard` を同じ開発チームに登録し、双方で同じApp Groupを有効にします。登録済みの識別子に変更する場合は `ios/project.yml` の各Bundle Identifierと `MELTYPE_APP_GROUP` を揃えます。
-4. Macで `bash ios/build.sh` を実行してRustライブラリとXcodeプロジェクトを生成します。これは未署名ビルド用なので、この時点のIPAをPALへ渡さないでください。
+4. Macで `cargo run --locked -p meltype-cli --example ios-build` を実行してRustライブラリとXcodeプロジェクトを生成します。これは未署名ビルド用なので、この時点のIPAをPALへ渡さないでください。
 5. Xcodeで `ios/MeltypeFlash.xcodeproj` を開き、本体と拡張の両方の署名を設定します。`CODE_SIGNING_ALLOWED` はプロジェクトで `NO` のため、配布アーカイブでは `YES` に上書きします。提出時のApp Store Connectの案内に従い、配布証明書と双方のプロビジョニングを用意してください。iOSの最低対応バージョンは、PAL自体の導入条件とは別です。
 6. リリース時に本体・拡張のビルド番号を一致させ、以前提出したビルドより増やします。XcodeのArchiveからApp Store Connectへアップロードし、代替配布向けの公証に提出します。公証への提出・完了はこのツールでは行いません。
 7. 公証後のADP IDを取得し、[AltStoreのADP API](https://faq.altstore.io/developers/rest-api#download-adp) からパッケージを取得・展開します。`manifest.json`・`signature`・`variant/` 以下の構造をそのままHTTPSで公開します。未署名IPAやSimulator ZIPへのURLで代用できません。

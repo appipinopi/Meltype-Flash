@@ -480,7 +480,7 @@ WindowsのMicrosoft IMEとC#参照の比較テストでは`plain:にほんご`�
 | 環境 | 配布ファイル | 導入 |
 |---|---|---|
 | Windows 10/11 x64 | Meltype-flash-Windows-x64.zip | 全体を展開し、README-Windows.mdを参照。管理者PowerShellでManage-Windows.ps1を実行。32bitアプリ用TIP/workerも同梱 |
-| Linux x64（Ubuntu 24.04でビルド） | Meltype-flash-Linux-x64.tar.gz | 展開後、Meltype-flash-linuxでbash install.sh。システムのIBus/GLibと設定画面のGUI実行環境が必要 |
+| Linux x64（Ubuntu 24.04でビルド） | Meltype-flash-Linux-x64.tar.gz | 展開後、Meltype-flash-linuxでsudo ./meltype-flash --ibus-install --system。システムのIBus/GLibと設定画面のGUI実行環境が必要 |
 | macOS 13以降・Apple Silicon | Meltype-flash-macOS-arm64.zip | ZIP全体を展開し、Install Meltype.commandを実行 |
 | macOS 13以降・Intel | Meltype-flash-macOS-x64.zip | ZIP全体を展開し、Install Meltype.commandを実行 |
 | Android 8.0以降・arm64/x86_64 | Meltype-flash-Android-debug.apk | 開発検証用APKをインストール後、システムのキーボード設定でMeltype-flash Previewを有効化 |

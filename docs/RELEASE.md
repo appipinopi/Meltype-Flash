@@ -77,7 +77,7 @@ node tools/make-manifests.mjs 1.2.0 dist/Meltype-1.2.0-windows.zip dist/Meltype-
   brew install --cask yksr-melt/Meltype/meltype
   ```
   次回から `brew upgrade --cask meltype` で更新できます。Mac の zip から cask を作る場合は `node tools/make-manifests.mjs 1.2.0 dist/Meltype-1.2.0-mac.zip` です
-  - cask は Meltype.app を `~/Library/Input Methods` に入れ、`mac/install.sh` と同じく、隔離属性を外す・入力ソースに登録する・GUI のセッションで起動するところまでします。`brew upgrade` で更新、`brew uninstall --cask meltype` で外せます (`--zap` で設定と学習データも)
+  - cask は Meltype.app を `~/Library/Input Methods` に入れ、インストーラーと同じく、隔離属性を外す・入力ソースに登録する・GUI のセッションで起動するところまでします。`brew upgrade` で更新、`brew uninstall --cask meltype` で外せます (`--zap` で設定と学習データも)
   - 署名と公証 (mac.yml の秘密) が無い版は、自分用の署名 (ad hoc) です。cask は隔離属性を外しますが、Homebrew の本家 (homebrew/cask) には出せません (自分の tap なら使えます)
 - **apt (.deb)**: linux.yml が amd64 / arm64 の `.deb` を作り、リリースに付けます。署名鍵を登録すると、署名付き apt リポジトリを GitHub Pages に自動公開します。
   - 初回だけ GitHub の Settings → Pages → Build and deployment → Source を「GitHub Actions」にします

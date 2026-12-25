@@ -42,11 +42,11 @@ macOSの入力ソースとして動く、Rust版Meltype-FLASHです。共通Core
 <h2><img src="../assets/branding/readme/mac/headings/4f36b3b314d8.svg" alt="インストール" width="1000"></h2>
 
 1. [最新正式版](https://github.com/appipinopi/Meltype-Flash/releases/latest) から、CPUに合うmacOS ZIPを取得します。
-2. **ZIP全体を展開**します。`Meltype.app` だけでなく、インストール用のcommand・shellスクリプトも同じフォルダーに必要です。
+2. **ZIP全体を展開**します。`Meltype.app` だけでなく、インストール用のcommandも同じフォルダーに必要です。
 3. `Install Meltype.command` を実行します。macOSが許可を求める場合は、システム設定の「プライバシーとセキュリティ」で取得元を確認して操作してください。
 4. インストーラーの終了後、入力メニューでMeltypeを選びます。初回に出てこなければログアウト・ログインして確認します。
 
-ターミナルから導入する場合は、展開したフォルダー内で `bash install.sh` を実行します。
+ターミナルから導入する場合は、展開したフォルダー内で `./Meltype.app/Contents/MacOS/MeltypeRegisterInputSource --install .` を実行します。
 配布内のバンドル名・入力メニュー名には互換用の `Meltype.app` / Meltypeが残っています。通常のアプリのようにダブルクリックして使うものではありません。
 本家と一部のOSホスト側IDが残るため、同時インストール・同時動作は未確認です。先に標準の入力ソースへ切り替えてから導入してください。
 
@@ -99,7 +99,7 @@ ZIPを全体展開したか、CPUに合う版か、`~/Library/Input Methods/Melt
 <summary>本家の説明と画面・変換結果が違う</summary>
 
 FlashはRustプレビューです。本家の `.NET` ビルドやHomebrew caskを使うと別の実装になります。
-Flashのソースから作る場合は、下記の `rust/build-desktop.sh` を使ってください。
+Flashのソースから作る場合は、下記の `cargo run --locked -p meltype-cli --example build-desktop` を使ってください。
 
 </details>
 
@@ -122,12 +122,12 @@ Flashのソースから作る場合は、下記の `rust/build-desktop.sh` を�
 macOS、XcodeまたはCommand Line Tools、Rust 1.88以上が必要です。リポジトリのルートから実行します。
 
 ```sh
-bash rust/build-desktop.sh
+cargo run --locked -p meltype-cli --example build-desktop
 ```
 
-`rust/build-desktop.sh` はRustのライブラリと登録用ヘルパーを作り、SwiftホストをRust Core向けにビルドします。ビルド結果は `mac/build/Meltype.app`。ビルドだけでは入力ソースの選択は終わりません。
-通常の導入は、同梱インストーラーまたは `mac/install.sh` が期待する配布構成で行ってください。
-`mac/build.sh` を単独で実行すると本家C# Coreのビルド経路になるため、Flash用には使いません。
+`cargo run --locked -p meltype-cli --example build-desktop` はRustのライブラリと登録用ヘルパーを作り、SwiftホストをRust Core向けにビルドします。ビルド結果は `mac/build/Meltype.app`。ビルドだけでは入力ソースの選択は終わりません。
+通常の導入は、同梱インストーラー（`Install Meltype.command`）が期待する配布構成で行ってください。
+`cargo run --locked -p meltype-cli --example mac-build` を単独で実行すると本家C# Coreのビルド経路になるため、Flash用には使いません。
 
 共通Coreは `cargo test -p meltype-core --locked`、MacのOS連携は [Mac用CI](../.github/workflows/macos-rust.yml) と [移行記録](../rust/MIGRATION.md) を参照してください。ABI・IMKを使う試験の成功と、物理端末の各アプリでの入力確認は別です。
 

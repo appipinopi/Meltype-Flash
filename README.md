@@ -59,7 +59,7 @@ ZIP・APK・IPAは互換ではありません。本家のC#版の配布ファイ
 
 | 環境 | はじめの一歩 |
 | --- | --- |
-| Windows | `Meltype-flash-Windows-x64.zip`を展開し、`Manage-Windows.ps1`で導入。登録不要の試用も同梱。 |
+| Windows | `Meltype-flash-Windows-x64.zip`を展開し、管理者PowerShellで `.\meltype-flash.exe --manage-windows Install | Out-Host` を実行して導入。登録不要の試用（`--start-portable`）も同梱。 |
 | Mac | CPUに合うmacOS ZIPを全体展開し、`Install Meltype.command` を実行。 |
 | Linux | Linux x64向けtar.gzを展開して導入し、IBusへ追加。 |
 | Android | 開発用APKを導入し、システムのキーボード設定で有効化。 |

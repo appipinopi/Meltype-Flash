@@ -2185,12 +2185,18 @@ name = "meltype-cli"
 version = "1.1.32"
 dependencies = [
  "crossterm",
+ "flate2",
+ "image",
  "meltype-core",
+ "meltype-mac-register",
  "plist",
  "serde",
  "serde_json",
  "sha2",
+ "tar",
  "tempfile",
+ "ureq",
+ "zip",
 ]
 
 [[package]]
@@ -2266,6 +2272,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "eframe",
+ "flate2",
  "fs2",
  "meltype-ai",
  "meltype-core",

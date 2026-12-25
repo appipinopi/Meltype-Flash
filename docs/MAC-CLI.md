@@ -32,7 +32,7 @@ bash mac/update.sh
 
 
 ```bash
-mac/build-cli.sh --setup --all
+cargo run --locked -p meltype-cli --example mac-build-cli -- --setup --all
 ```
 
 `--all` は、本体のテスト → `mac/build/Meltype.app` のビルド → インストールまでをまとめて行います。インストール先は次の場所です。
@@ -44,9 +44,9 @@ mac/build-cli.sh --setup --all
 一部だけ行うときは、次のように分けて実行できます。
 
 ```bash
-mac/build-cli.sh --test      # テストだけ
-mac/build-cli.sh --build     # ビルドだけ
-mac/build-cli.sh --install   # インストールだけ
+cargo run --locked -p meltype-cli --example mac-build-cli -- --test      # テストだけ
+cargo run --locked -p meltype-cli --example mac-build-cli -- --build     # ビルドだけ
+cargo run --locked -p meltype-cli --example mac-build-cli -- --install   # インストールだけ
 ```
 
 <br>

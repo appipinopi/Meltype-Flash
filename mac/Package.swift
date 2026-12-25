@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Yukishiro
 //
-// Meltype の Mac 版 (Input Method Kit の IME)。ビルドとインストールは build.sh で行う。
+// Meltype の Mac 版 (Input Method Kit の IME)。ビルドとインストールは mac-build example で行う。
 // 漢字変換には azooKey の変換エンジン (AzooKeyKanaKanjiConverter, MIT License) を使う。
 // 英語 / 日本語の判定などの本体は、C# の Meltype.Core を NativeAOT で libMeltypeNative.dylib にしたものを dlopen で読み込む。
 
@@ -30,7 +30,7 @@ let package = Package(
                 .linkedFramework("Carbon"),
             ]
         ),
-        // 入力ソースの登録をやり直す小さな道具 (#134)。Meltype.app に入れて、install.sh / build.sh が
+        // 入力ソースの登録をやり直す小さな道具 (#134)。Meltype.app に入れて、インストーラー / mac-build が
         // 入れ替えたあとに呼ぶ。azooKey には依存しない。
         .executableTarget(
             name: "RegisterInputSource",

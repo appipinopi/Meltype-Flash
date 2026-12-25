@@ -16,7 +16,7 @@ no key event is posted and no input source is registered or activated. The
 converter fixture is test-only and is not shipped with the product. This does
 not prove actual IMK input or UI parity.
 
-Rust packaging enables MELTYPE_RUST_CORE=1 in mac/build.sh. Explicit legacy
+Rust packaging enables MELTYPE_RUST_CORE=1 in the mac-build example. Explicit legacy
 NativeAOT builds retain the original Swift mapping. OS lowercase normalization
 and Unicode extraction stay at the SDK boundary, preserving system behavior.
 The Rust build rejects a missing key ABI without switching to the legacy mapper.

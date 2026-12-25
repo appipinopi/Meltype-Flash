@@ -27,7 +27,7 @@ esac
 restore_input() {
     local result=$?
     trap - EXIT
-    if ! bash "$here/start-input-method.sh" "$app" ||
+    if ! "$app/Contents/MacOS/MeltypeRegisterInputSource" --start-input-method "$app" ||
        ! "$app/Contents/MacOS/Meltype" --register-input-source ||
        ! swift "$here/select-input-source.swift"; then
         echo "Could not select Meltype. Choose it from the input menu." >&2
@@ -36,6 +36,6 @@ restore_input() {
     exit "$result"
 }
 trap restore_input EXIT
-MELTYPE_SKIP_START=1 bash "$here/build-cli.sh" --test --install
+MELTYPE_SKIP_START=1 cargo run --locked --manifest-path "$here/../Cargo.toml" -p meltype-cli --example mac-build-cli -- --test --install
 "$app/Contents/MacOS/Meltype" --check-inputs "$here/Resources/InputChecks.tsv"
 echo "Meltype update and input checks completed."
