@@ -482,15 +482,16 @@ fn package_extension(root: &Path, out: &Path) -> Result<(), String> {
             .to_string_lossy()
             .replace('\\', "/");
         // Python版 ZipFile.write と同じく実行権限を含むunix権限を保持する。
-        let mut options =
+        let options =
             zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         #[cfg(unix)]
-        {
+        let options = {
             use std::os::unix::fs::PermissionsExt;
-            if let Ok(metadata) = fs::metadata(path) {
-                options = options.unix_permissions(metadata.permissions().mode());
+            match fs::metadata(path) {
+                Ok(metadata) => options.unix_permissions(metadata.permissions().mode()),
+                Err(_) => options,
             }
-        }
+        };
         writer
             .start_file(relative, options)
             .map_err(|e| e.to_string())?;

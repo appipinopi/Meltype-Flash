@@ -102,7 +102,8 @@ pub fn copy_tree(source: &Path, destination: &Path) -> Result<(), String> {
     let metadata = fs::symlink_metadata(source)
         .map_err(|error| format!("{} を調べられません: {error}", source.display()))?;
     if metadata.file_type().is_symlink() {
-        let target = fs::read_link(source)
+        // Windows ではリンク先を使わず未対応エラーにするため、名前は _ 付き。
+        let _target = fs::read_link(source)
             .map_err(|error| format!("{} を読めません: {error}", source.display()))?;
         if let Some(parent) = destination.parent() {
             fs::create_dir_all(parent)
@@ -110,7 +111,7 @@ pub fn copy_tree(source: &Path, destination: &Path) -> Result<(), String> {
         }
         let _ = fs::remove_file(destination);
         #[cfg(unix)]
-        std::os::unix::fs::symlink(&target, destination)
+        std::os::unix::fs::symlink(&_target, destination)
             .map_err(|error| format!("{} へリンクを作れません: {error}", destination.display()))?;
         #[cfg(not(unix))]
         return Err(format!(
