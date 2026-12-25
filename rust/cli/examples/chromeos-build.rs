@@ -733,7 +733,12 @@ mod tests {
 
     #[test]
     fn absolute_normalizes_parent() {
-        assert_eq!(absolute(Path::new("/a/b/../c")), PathBuf::from("/a/c"));
+        // "/a/..." はWindowsではドライブ無しのルート相対パスで絶対パスにならないため、
+        // 相対パスで確かめる。期待値は現在のフォルダー基準で組み立てる。
+        assert_eq!(
+            absolute(Path::new("a/b/../c")),
+            std::env::current_dir().unwrap().join("a").join("c")
+        );
     }
 
     #[test]

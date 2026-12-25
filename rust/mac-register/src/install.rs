@@ -466,7 +466,10 @@ mod tests {
                 .subsec_nanos()
         ));
         fs::create_dir_all(&root).unwrap();
-        root
+        // Windowsの一時フォルダーは8.3短縮名（RUNNER~1等）を含むことがあり、
+        // canonicalizeした側（\\?\付き実名）と字面が食い違う。最初から
+        // 正規化した形にそろえて、派生パス同士の比較がOSによらず成立するようにする。
+        fs::canonicalize(&root).unwrap_or(root)
     }
 
     #[test]
@@ -583,6 +586,8 @@ mod tests {
         .unwrap();
         assert!(runner.calls[0].starts_with("launchctl remove"));
         assert!(runner.calls.iter().any(|call| {
+            // Windowsではパスの区切りがバックスラッシュになるため、そろえてから比べる。
+            let call = call.replace('\\', "/");
             call.contains("submit -l io.github.yksr-melt.Meltype.manual")
                 && call.contains("Meltype.stdout.log")
                 && call.contains("Meltype.stderr.log")
