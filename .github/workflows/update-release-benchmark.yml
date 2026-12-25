@@ -124,7 +124,7 @@ jobs:
       - name: Update benchmark notes and images without replacing packages
         run: |
           SOURCE_SHA=$(git rev-parse "$TAG^{commit}")
-          python tools/publish-rust-release.py --tag "$TAG" --sha "$SOURCE_SHA" --assets release-assets --benchmark dist/release-benchmark --output dist/release-body.md --publish --update-existing
+          cargo run --locked -p meltype-cli --example publish-rust-release -- --tag "$TAG" --sha "$SOURCE_SHA" --assets release-assets --benchmark dist/release-benchmark --output dist/release-body.md --publish --update-existing
       - uses: actions/upload-artifact@v4
         if: ${{ always() && hashFiles('dist/release-benchmark/accuracy.json') != '' }}
         with:
