@@ -1,0 +1,15 @@
+# Meltype 語の辞書: 歯車 (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 歯車の各部と歯厚の測定の用語。表記は小原歯車工業「歯車技術資料」の「歯形及び寸法」「歯車の歯厚」で確認した。
+# https://khkgears.co.jp/gear_technology/basic_guide/khk353_2/
+# https://khkgears.co.jp/gear_technology/intermediate_guide/khk391_1/
+# 本家 Meltype の dictionaries/words/gears.txt (568878c3af815bfb5e07dedeb1aa46ed461eaeca) を tools/convert-upstream-word-dictionaries.py で変換した。
+# 形式: 読み<Tab>表記<Tab>表記 …。読みの先頭が + の行は RARE でない読みで、ふだんの候補として出る。
+# + の無い行は RARE の読み (MISSPELLED も含む) で、ひらがな・カタカナの後ろに出る。
++えんこはあつ	円弧歯厚
++げんはあつ	弦歯厚
++はあつ	歯厚
++はさきえん	歯先円
++はたけ	歯たけ
++ははば	歯幅
++またぎはあつ	またぎ歯厚

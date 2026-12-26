@@ -1,0 +1,21 @@
+# Meltype 語の辞書: 競技プログラミング (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 競技プログラミングの用語・サービス・人の名前 (#2833)。
+# 本家 Meltype の dictionaries/words/competitive-programming.txt (568878c3af815bfb5e07dedeb1aa46ed461eaeca) を tools/convert-upstream-word-dictionaries.py で変換した。
+# 形式: 読み<Tab>表記<Tab>表記 …。読みの先頭が + の行は RARE でない読みで、ふだんの候補として出る。
+# + の無い行は RARE の読み (MISSPELLED も含む) で、ひらがな・カタカナの後ろに出る。
++いもすほう	いもす法	imos法
++ちえんでんぱはんてんかのうらんたくへいこうにぶんぎ	遅延伝搬反転可能乱択平衡二分木
++にぶんたんさく	二分探索
++にぶたんさく	二分探索
++せぐき	セグ木
++せぐめんとぎ	セグメント木
++しかぼん	鹿本
++ゆにおんふぁいんど	Union-Find
++ちょくだい	chokudai
++こどん	codon
++えもじこーど	emojicode
++じょい	joi
++ゆきこーだー	yukicoder
++しぇあおーじぇい	ShareOJ
++なびすてっぷす	novisteps

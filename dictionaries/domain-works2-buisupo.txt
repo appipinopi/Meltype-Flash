@@ -1,0 +1,33 @@
+# Meltype 分野の辞書: ぶいすぽっ!_Virtual_eSports_Project (CC BY-SA 4.0)
+# Copyright (C) 2026 Meltype Contributors
+# Wikipediaの記事から、正式名、読みの調査を行い、並び替えを行った。
+# https://creativecommons.org/licenses/by-sa/4.0/
+# https://ja.wikipedia.org/wiki/ぶいすぽっ!_Virtual_eSports_Project
+# 本家 Meltype の dictionaries/words/domain-works2-buisupo.txt (568878c3af815bfb5e07dedeb1aa46ed461eaeca) を tools/convert-upstream-word-dictionaries.py で変換した。
+# 形式: 読み<Tab>表記<Tab>表記 …。読みの先頭が + の行は RARE でない読みで、ふだんの候補として出る。
+# + の無い行は RARE の読み (MISSPELLED も含む) で、ひらがな・カタカナの後ろに出る。
+あいざわえま	藍沢エマ
+あすみせな	空澄セナ
+あまゆいもか	甘結もか
+いちのせうるは	一ノ瀬うるは
+かがすみれ	花芽すみれ
+かがなずな	花芽なずな
+かみなりきゅぴ	神成きゅぴ
+きさらぎれん	如月れん
+ぎんじょうさいね	銀城サイネ
+くるみのあ	胡桃のあ
+こがらとと	小雀とと
+こもりめと	小森めと
+しのみやるな	紫宮るな
+しらなみらむね	白波らむね
+せんどうゆうひ	千燈ゆうひ
+たちばなひなの	橘ひなの
+たつまきちせ	龍巻ちせ
+ちょうやはなび	蝶屋はなび
+つむぎこかげ	紡木こかげ
+とさきみみ	兎咲ミミ
+ねこたつな	猫汰つな
+はなぶさりさ	英リサ
+やくもべに	八雲べに
+やのくろむ	夜乃くろむ
+ゆめのあかり	夢野あかり

@@ -1,0 +1,39 @@
+{
+  "apiVersion": 1,
+  "author": "Meltype-FLASH",
+  "contributions": {
+    "candidates": {
+      "ありがとう": [
+        "m(_ _)m",
+        "(｡･ω･｡)ﾉ"
+      ],
+      "おつかれ": [
+        "(￣^￣)ゞ"
+      ],
+      "ごめん": [
+        "m(_ _)m"
+      ],
+      "ずーん": [
+        "(´・ω・`)"
+      ],
+      "やったー": [
+        "ヽ(´▽`)/"
+      ]
+    },
+    "contexts": [
+      {
+        "candidate": "朱",
+        "context": [
+          "色",
+          "夕日"
+        ],
+        "reading": "あか"
+      }
+    ]
+  },
+  "description": "よく使うかおもじを変換候補に出し、色の文脈で「朱」を先に出します。",
+  "id": "meltype.kaomoji",
+  "license": "CC0-1.0",
+  "name": "かおもじ",
+  "version": "1.0.0"
+}

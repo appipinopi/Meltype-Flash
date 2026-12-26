@@ -8,7 +8,7 @@ pub(super) const PROFILE: GUID = GUID::from_u128(0x6d01de9c_8ab3_5cfc_a5c6_10893
 mod tests {
     use super::*;
     #[test]
-    fn flash_registration_is_distinct_from_upstream_and_matches_management_scripts() {
+    fn flash_registration_is_distinct_from_upstream_and_matches_management_command() {
         assert_ne!(
             CLSID,
             GUID::from_u128(0x417d801b_a9bd_4c26_bd16_356a825a6998)
@@ -17,7 +17,7 @@ mod tests {
             PROFILE,
             GUID::from_u128(0x21f643f4_72d5_4946_bf70_0a126ab52d05)
         );
-        let manager = include_str!("../../../Manage-Windows.ps1");
+        let manager = include_str!("../../../settings-app/src/windows_manage.rs");
         let acceptance = include_str!("../../../Test-InstalledIme.ps1");
         assert!(!manager.contains("417D801B-A9BD-4C26-BD16-356A825A6998"));
         for source in [manager, acceptance] {
