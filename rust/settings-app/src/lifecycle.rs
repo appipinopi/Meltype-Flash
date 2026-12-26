@@ -195,14 +195,14 @@ impl Lifecycle {
                 ui.label("1. 設定と入力テストで、入力方式や候補を確認してください。");
                 #[cfg(windows)]
                 {
-                    ui.label("2. IMEの導入は配布フォルダーの Manage-Windows.ps1 で行います。");
+                    ui.label("2. IMEの導入は配布フォルダーで .\\meltype-flash.exe --manage-windows Install | Out-Host を実行します。");
                     ui.label("3. Windowsの言語設定からMeltype-FLASH IMEを選択してください。");
                     ui.label("ZIPを展開・起動しただけではIMEは登録されません。");
-                    ui.label("登録なしで使う場合は Start-Portable.ps1 を実行します。入力の切替キーは既定で 半角/全角 または Alt+Backquote です。設定画面で複数登録できます。");
+                    ui.label("登録なしで使う場合は .\\meltype-flash.exe --start-portable を実行します。入力の切替キーは既定で 半角/全角 または Alt+Backquote です。設定画面で複数登録できます。");
                 }
                 #[cfg(target_os = "linux")]
                 {
-                    ui.label("2. Linux配布フォルダーの install.sh で、利用するIBusまたはfcitx5の入力エンジンを導入してください。");
+                    ui.label("2. Linux配布フォルダーで ./meltype-flash --ibus-install --system を実行し、IBusの入力エンジンを導入してください (fcitx5は別途)。");
                     ui.label("3. デスクトップの入力ソース設定でMeltype-FLASHを追加して選択してください。導入直後に見つからなければ、入力メソッドまたはセッションを再起動します。");
                     ui.label("この設定画面を起動しただけでは、入力エンジンの導入・選択は行われません。");
                 }
@@ -315,7 +315,7 @@ impl Lifecycle {
 }
 #[cfg(windows)]
 fn run_updater(action: &str, include_prerelease: bool) -> String {
-    use std::os::windows::{ffi::OsStringExt, process::CommandExt};
+    use std::os::windows::process::CommandExt;
     let result = (|| -> Result<String, String> {
         if action == "Apply" {
             let release = meltype_core::windows_http::get_api_json(
@@ -328,28 +328,8 @@ fn run_updater(action: &str, include_prerelease: bool) -> String {
                 return Ok("現在のバージョンは最新です。".into());
             }
         }
+        // 更新処理は設定アプリ自身の隠しコマンド。旧 Update-Windows.ps1 の後継。
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let script = exe
-            .parent()
-            .ok_or("配布フォルダーがありません")?
-            .join("Update-Windows.ps1");
-        if !script.is_file() {
-            return Err(
-                "更新スクリプトがありません。新しいWindows配布ZIPから起動してください。".into(),
-            );
-        }
-        let mut system = vec![0u16; 32768];
-        let n = unsafe {
-            windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW(
-                system.as_mut_ptr(),
-                system.len() as u32,
-            )
-        } as usize;
-        if n == 0 || n >= system.len() {
-            return Err("Windowsフォルダーを取得できません".into());
-        }
-        let shell = std::path::PathBuf::from(std::ffi::OsString::from_wide(&system[..n]))
-            .join("WindowsPowerShell/v1.0/powershell.exe");
         if action == "Apply" {
             let log = tempfile::Builder::new()
                 .prefix("Meltype-update-")
@@ -360,11 +340,8 @@ fn run_updater(action: &str, include_prerelease: bool) -> String {
             let output = log.as_file().try_clone().map_err(|e| e.to_string())?;
             let errors = log.as_file().try_clone().map_err(|e| e.to_string())?;
             log.into_temp_path().keep().map_err(|e| e.to_string())?;
-            std::process::Command::new(&shell)
-                .env_remove("PSModulePath")
-                .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
-                .arg(&script)
-                .args(["-Action", action])
+            std::process::Command::new(&exe)
+                .args(["--update-windows", action])
                 .creation_flags(0x08000000)
                 .stdin(std::process::Stdio::null())
                 .stdout(output)
@@ -376,11 +353,8 @@ fn run_updater(action: &str, include_prerelease: bool) -> String {
                 path.display()
             ));
         }
-        let output = std::process::Command::new(shell)
-            .env_remove("PSModulePath")
-            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
-            .arg(script)
-            .args(["-Action", action])
+        let output = std::process::Command::new(&exe)
+            .args(["--update-windows", action])
             .creation_flags(0x08000000)
             .output()
             .map_err(|e| e.to_string())?;
@@ -411,23 +385,9 @@ fn run_updater(action: &str, include_prerelease: bool) -> String {
 }
 #[cfg(target_os = "linux")]
 fn linux_update(apply: bool) -> String {
-    match std::process::Command::new("python3")
-        .args([
-            "-c",
-            include_str!("../../update-linux.py"),
-            if apply { "apply" } else { "check" },
-            env!("CARGO_PKG_VERSION"),
-        ])
-        .output()
-    {
-        Ok(output) if output.status.success() => {
-            String::from_utf8_lossy(&output.stdout).trim().to_owned()
-        }
-        Ok(output) => format!(
-            "更新できませんでした: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ),
-        Err(error) => format!("更新を起動できませんでした: {error}"),
+    match crate::linux_update::check_or_apply(apply, env!("CARGO_PKG_VERSION")) {
+        Ok(message) => message,
+        Err(error) => format!("更新できませんでした: {error}"),
     }
 }
 

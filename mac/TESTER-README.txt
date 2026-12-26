@@ -16,10 +16,10 @@ Meltype はアプリではなく「入力ソース」(日本語入力) です。
        (macOS 15 以降は、一度ダブルクリックしてから システム設定 → プライバシーとセキュリティ →
         下のほうの「このまま開く」を押す)
        (それでも開けないときは、「ターミナル」を開いて次の 1 行を貼り付けて Enter:
-          bash ~/Downloads/Meltype-mac/install.sh  )
+          ~/Downloads/Meltype-mac/Meltype.app/Contents/MacOS/MeltypeRegisterInputSource --install ~/Downloads/Meltype-mac  )
   3. インストーラーが Meltype を登録・起動し、入力ソースを選びます。
      通常の更新ではシステム設定を開く必要はありません。
-     install-app.sh、start-input-method.sh、select-input-source.swift も必要なので、zip 全体を展開してください。
+     Meltype.app の中身も必要なので、zip 全体を展開してください。
      起動エラーが出た場合は入力メニューから ABC または標準の日本語入力を選んでください。
      初回に入力ソースが見つからない場合だけ、ログアウト・ログイン後に入力メニューを確認してください。
   5. 「絵文字と記号を表示」「キーボードビューアを表示」「キーボード設定を開く…」の 3 つしか出ないときは、
@@ -40,7 +40,7 @@ Meltype はアプリではなく「入力ソース」(日本語入力) です。
 ■ 止まってしまったら
   まず入力メニューで ABC または標準の日本語入力を選びます。
   展開したフォルダーで次を実行して再起動できます:
-       bash ./start-input-method.sh "$HOME/Library/Input Methods/Meltype.app"
+       "$HOME/Library/Input Methods/Meltype.app/Contents/MacOS/MeltypeRegisterInputSource" --start-input-method "$HOME/Library/Input Methods/Meltype.app"
        swift ./select-input-source.swift
 
 ■ アンインストール

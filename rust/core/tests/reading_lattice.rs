@@ -165,3 +165,19 @@ fn domain_and_prerelease_rules_are_prioritized() {
         assert_eq!(run(text, true, false), text, "domain/version: {text}");
     }
 }
+
+#[test]
+fn names_rare_readings_and_counters_follow_upstream_weights() {
+    // 大文字で始めて打った日本人名 (names.txt) は頭で切らず 1 語にする。
+    for text in ["Takahashi", "Sato", "Aikawa", "Tanaka"] {
+        assert_eq!(run(text, true, false), text, "name: {text}");
+    }
+    assert_eq!(run("Takahashisan", true, false), "Takahashiさん");
+    // よく使う語でない読み (readings-rare.txt) は重い日本語の語として読む。
+    assert_eq!(run("kanrenduke", true, false), "かんれんづけ");
+    assert_eq!(run("kurumadome", true, false), "くるまどめ");
+    assert_eq!(run("ronpa", true, false), "ろんぱ");
+    // 数字の直後の助数詞 (counters.txt) は日本語の語として読む。
+    assert_eq!(run("30pungo", true, false), "30ぷんご");
+    assert_eq!(run("1ponn", true, false), "1ぽん");
+}

@@ -520,13 +520,6 @@ unsafe fn external_conversion_unprotected(
             external.extend(text.lines().filter(|s| !s.is_empty()).map(str::to_owned));
         }
     }
-    if segments.is_empty() {
-        let dict = meltype_core::dictionary::Dictionary::bundled();
-        let converted = dict.convert(reading);
-        if !converted.is_empty() && converted != reading {
-            segments = vec![Clause::new(reading.to_owned(), vec![converted])];
-        }
-    }
     (segments, external)
 }
 
@@ -1054,9 +1047,13 @@ pub unsafe extern "C" fn meltype_reconvert_selection(
                 converted.push(' ');
             } else {
                 let candidates = external_reconversion(&part.text);
-                let value = candidates.first().cloned().unwrap_or_else(|| {
-                    meltype_core::dictionary::Dictionary::bundled().convert(&part.text)
-                });
+                // 変換エンジンが答えなければ、かなのままにする (本家
+                // EngineClauses.Convert と同じ)。辞書の部分一致で変換すると
+                // にほんご → に本ご のような崩れた表記になる。
+                let value = candidates
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| part.text.clone());
                 converted.push_str(&value);
             }
         }

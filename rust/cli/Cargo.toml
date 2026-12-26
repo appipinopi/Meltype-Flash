@@ -13,3 +13,15 @@ crossterm = { version = "0.29", default-features = false, features = ["events", 
 meltype-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+# examples/ の配布組み立てツールが使う。
+meltype-mac-register = { path = "../mac-register" }
+flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+plist = "1"
+sha2 = "0.10"
+tar = "0.4"
+tempfile = "3"
+ureq = "=3.5.1"
+zip = { version = "0.6", default-features = false, features = ["deflate"] }

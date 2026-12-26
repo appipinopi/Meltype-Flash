@@ -2,7 +2,7 @@
 
 ## Rust/WASM ChromeOS試験版
 
-ChromeOS配布には同梱辞書とRust依存ライブラリを組み込む。`chromeos/build.py`がCargoの解決グラフから対象ライブラリのライセンス本文を収集し、`RUST-DEPENDENCY-NOTICES.txt`として同梱する。wasm-bindgen / js-sys / web-timeはMIT OR Apache-2.0。同梱辞書の由来・表示条件は本書の各辞書の節を参照する。
+ChromeOS配布には同梱辞書とRust依存ライブラリを組み込む。`rust/cli/examples/chromeos-build.rs`（chromeos-build example）がCargoの解決グラフから対象ライブラリのライセンス本文を収集し、`RUST-DEPENDENCY-NOTICES.txt`として同梱する。wasm-bindgen / js-sys / web-timeはMIT OR Apache-2.0。同梱辞書の由来・表示条件は本書の各辞書の節を参照する。
 
 ChromeOSの漢字変換辞書は、`native/mozc/MOZC_COMMIT` に固定した [Mozc](https://github.com/google/mozc) の `src/data/dictionary_oss/dictionary00.txt` ～ `dictionary09.txt` と `connection_single_column.txt` を別形式へ変換したもの。Mozc本体の変換エンジンは含まない。出典・固定commit・SHA256と、GoogleのBSD-3-Clause、NAIST・ICOT・沖縄辞書を含む元のライセンス全文を `pkg/MOZC-DICTIONARY-NOTICES.txt` としてChromeOS配布へ同梱する。
 
@@ -68,6 +68,21 @@ Meltype のソースコード (このリポジトリ) には、他者の著作�
 ### 読みの一覧 (dictionaries/readings.txt)
 
 ローマ字の打ち間違いを直すときに、直した読みがよく使う語になるかを調べるのに使います。JMdict のよく使う語 (同じ印) の読みと活用の種類を `tools/make-readings.mjs` で取り出して作りました。著作権・ライセンスは英訳の候補と同じ (EDRDG、CC BY-SA 4.0) で、この派生データも CC BY-SA 4.0 です。
+
+### よく使う語でない語の読み (dictionaries/readings-rare.txt)
+
+日英の区切りで、よく使う語でない 3〜4 文字の読みも日本語の語として読むために使います。JMdict のよく使う語の印が無い語の、ひらがなで 3 文字以上の読みと活用の種類を、本家 Meltype の `tools/make-readings.ts` で取り出して作ったものを写しました。著作権・ライセンスは英訳の候補と同じ (EDRDG、CC BY-SA 4.0) で、この派生データも CC BY-SA 4.0 です。
+
+### 日本人の姓・名の読み (dictionaries/names.txt)
+
+日英の区切りで、大文字で始めてローマ字で打った日本人名 (Takahashi) を 1 つの語にするために使います。[SKK 辞書](https://github.com/skk-dev/dict) SKK-JISYO.jinmei の送り仮名の無い語の読みから、本家 Meltype の `tools/make-names.ts` で作ったものを写しました。
+
+- 著作権: Copyright (C) 1993 Wnn Consortium、Copyright (C) 2002, 2003, 2004 SKK Development Team <skk@ring.gr.jp>
+- ライセンス: GPL-2.0-or-later (Meltype では GPL-3.0-or-later で使います)
+
+### 助数詞の読み (dictionaries/counters.txt)
+
+日英の区切りで、数字の直後の読み (30pungo の ぷん) を日本語の語にするために使います。[Mozc](https://github.com/google/mozc) の辞書 (`src/data/dictionary_oss`) の、品詞が助数詞で表記に漢字を含む語から、本家 Meltype の `tools/make-counters.ts` で作ったものを写しました。Mozc の辞書は IPAdic (mecab-ipadic-2.7.0-20070801) を含みます。ライセンスは Mozc の `src/data/dictionary_oss/README.txt` にあります (IPAdic は NAIST の条件、Mozc 本体は BSD-3-Clause)。
 
 ### カタカナで書く語の読み (dictionaries/katakana.txt)
 
@@ -405,7 +420,7 @@ SPDX-License-Identifier: Unicode-3.0
 
 ### 分野の辞書 (dictionaries/domain-*.txt)
 
-変換の候補に専門用語・固有名詞を足すのに使います。`tools/make-domain-dictionaries.py` で、元の辞書から読みと表記を取り出し、読みで 1 行にまとめ、かなだけで書く語とよく使う語の読みを除いて作りました。
+変換の候補に専門用語・固有名詞を足すのに使います。本家 Meltype の語の辞書 (`dictionaries/words/*.txt`、568878c3af815bfb5e07dedeb1aa46ed461eaeca) を `tools/convert-upstream-word-dictionaries.py` で読みと表記の形式へ変換したものと、SudachiDict 由来の 2 ファイル (`domain-propernouns-sudachi.txt`・`domain-words-sudachi.txt`) があります。各ファイルの冒頭にも出典とライセンスを書いています。
 
 | ファイル | 元データ | 著作権 | ライセンス |
 | --- | --- | --- | --- |
@@ -416,8 +431,12 @@ SPDX-License-Identifier: Unicode-3.0
 | `domain-names.txt` | SKK 辞書 SKK-JISYO.jinmei・SKK-JISYO.fullname | Wnn Consortium、SKK Development Team、Akie Kaidoh | GPL-2.0-or-later (同上) |
 | `domain-propernouns-sudachi.txt`・`domain-words-sudachi.txt` | [SudachiDict](https://github.com/WorksApplications/SudachiDict) core (20261015) の固有名詞 (一般)・普通名詞 (正規化表記と同じ表記だけ) | Works Applications Co., Ltd.。一部は UniDic (Copyright (c) 2011-2013, The UniDic Consortium) | Apache License 2.0。UniDic 由来の部分は BSD-3-Clause (下の全文) |
 | `domain-laws.txt` | [e-Gov 法令検索](https://laws.e-gov.go.jp/) の法令 API の、今ある法律の題名と読み | デジタル庁 | [公共データ利用規約 (第1.0版)](https://www.digital.go.jp/resources/open_data/public_data_license_v1.0) (CC BY 4.0 と互換)。出典: e-Gov 法令検索。題名と読みを取り出して加工した |
+| `domain-abbreviations.txt`・`domain-loanwords.txt` | JMdict (Electronic Dictionary Research and Development Group) の英字の略語・英字で書く語 | EDRDG | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。この派生データも CC BY-SA 4.0 |
+| `domain-railways.txt` | [Wikidata](https://www.wikidata.org/) の日本の鉄道路線・鉄道事業体・運転系統の名前と仮名表記 | Wikidata の投稿者 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `domain-works2-*.txt` (アークナイツ・BLEACH・ぶいすぽっ!・アークナイツ：エンドフィールド・Fate/Grand Order・葬送のフリーレン・銀魂・ホロライブ・呪術廻戦・KAMITSUBAKI STUDIO・鬼滅の刃・薬屋のひとりごと・雀魂・ミリプロ・〈物語〉シリーズ・Neo-Porte・にじさんじ・Re:ゼロから始める異世界生活・ステラソラ・とある魔術の禁書目録／とある科学の超電磁砲・東京喰種・ウマ娘プリティーダービー) | Wikipedia 各記事の登場人物などの名前と読み (各ファイル冒頭に記事へのリンク) | Wikipedia の投稿者、Meltype Contributors | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。この派生データも CC BY-SA 4.0 |
+| 上記以外の `domain-*.txt` (一般の語・社名・記号・半導体・合成音声・人狼・歯車・競技プログラミング・ギリシャ文字・異体字・鉄道の用語・作品の登場人物名など) | 本家 Meltype の語の辞書を変換したもの (照合先は各ファイル冒頭) | Meltype Contributors | GPL-3.0-or-later |
 
-どの辞書も、Mozc が読みから出せる語を除いています (Mozc の変換ヘルパーに読みを変換させて比べた)。SudachiDict は漢字を含む表記だけを入れ、人名 (固有名詞,人名。まれな字の組み合わせが多く、名前として確かめられない) と地名 (固有名詞,地名,一般。町名・字名がほとんど) は入れていません。
+元データから作った分野の辞書 (医療・IT・駅名・固有名詞・人名・法令・鉄道) は、Mozc が読みから出せる語を除いています (Mozc の変換ヘルパーに読みを変換させて比べた)。SudachiDict は漢字を含む表記だけを入れ、人名 (固有名詞,人名。まれな字の組み合わせが多く、名前として確かめられない) と地名 (固有名詞,地名,一般。町名・字名がほとんど) は入れていません。
 
 SudachiDict に含まれる UniDic のライセンス (SudachiDict の LEGAL):
 
@@ -545,6 +564,18 @@ limitations under the License.
 ### 漢字の構成要素 (dictionaries/kanji-parts.txt)
 
 部首の呼び名から漢字を探すのに使います。[KRADFILE](https://www.edrdg.org/krad/kradinf.html) (漢字の構成要素) と [KANJIDIC2](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project) (使われる頻度・画数) から `tools/make-kanji-parts.mjs` で作りました。著作権・ライセンスは英訳の候補と同じ (EDRDG、CC BY-SA 4.0) で、この派生データも CC BY-SA 4.0 です。KRADFILE の著作権: Copyright 2001/2007 Michael Raine, James Breen and the Electronic Dictionary Research & Development Group。
+
+### 本家 Meltype の表の辞書 (dictionaries/chemical-*.txt・stock-codes.txt・keigo-words.txt・katakana-spellings.txt)
+
+本家 Meltype の `dictionaries/tables/` からそのまま写した辞書です。各ファイルの冒頭にも出典とライセンスを書いています。
+
+| ファイル | 元データ | 著作権 | ライセンス |
+| --- | --- | --- | --- |
+| `chemical-compounds.txt` | 物質名・化学式・質量の種類。出典は各行の [PubChem](https://pubchem.ncbi.nlm.nih.gov/) の CID か [Wikidata](https://www.wikidata.org/) の QID のページ | Meltype Contributors | GPL-3.0-or-later |
+| `chemical-elements.txt` | 元素の日本語名は日本化学会「原子量表 (2025)」、原子量は CIAAW の Abridged Standard Atomic Weights 2024 | 日本化学会、CIAAW | 各ファイル冒頭の出典表記による |
+| `stock-codes.txt` | 金融庁 [EDINET](https://disclosure2dl.edinet-fsa.go.jp/) のコードリストの上場会社の証券コードと社名 | 金融庁 | [公共データ利用規約 (第1.0版)](https://www.digital.go.jp/resources/open_data/public_data_license_v1.0)。出典: EDINET。証券コードと社名を取り出して加工した |
+| `keigo-words.txt` | よく使う動詞の尊敬語・謙譲語 | Meltype Contributors | GPL-3.0-or-later |
+| `katakana-spellings.txt` | JMdict のカタカナ語の英訳と、[CMUdict](https://github.com/cmusphinx/cmudict) (Carnegie Mellon University) の発音 | EDRDG、Carnegie Mellon University | JMdict は [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (この派生データも CC BY-SA 4.0)、CMUdict は BSD-2-Clause |
 
 ### そのほかの辞書
 

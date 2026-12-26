@@ -20,6 +20,9 @@ pub struct Dictionary {
     // 分野の辞書 (dictionaries/domain-*.txt。医療・駅名・人名など)。ふだん使わない人には
     // 誤った候補になりうるので、ほかの候補と分けて持ち、ひらがな・カタカナの後ろに並べる (#1650)。
     domain: Arc<HashMap<&'static str, Vec<&'static str>>>,
+    // 分野の辞書のうち、本家で RARE でない読み (行頭が + の行。一般の語・社名・記号など)。
+    // 変換エンジンが出せない語なので、ひらがな・カタカナより前に並べる。
+    domain_common: Arc<HashMap<&'static str, Vec<&'static str>>>,
     head_only_phrases: HashSet<String>,
     emoji: Arc<HashMap<String, Vec<String>>>,
     kana_words: PrefixIndex,
@@ -107,6 +110,286 @@ pub fn country_words() -> &'static [&'static str] {
             })
             .collect()
     })
+}
+
+/// 分野の辞書を、助詞などを残して引く (domain_words / domain_common_words の共通部分)。
+fn domain_lookup(map: &HashMap<&'static str, Vec<&'static str>>, reading: &str) -> Vec<String> {
+    // 語の後ろに付いていてよい助詞・「だ」など
+    const ENDINGS: &[&str] = &[
+        "", "を", "が", "は", "に", "で", "と", "も", "へ", "の", "や", "な", "だ", "です", "から",
+        "まで", "より", "って", "とか", "さ", "ね", "よ",
+    ];
+    for end in reading.char_indices().map(|(i, c)| i + c.len_utf8()).rev() {
+        // 1 文字の読み (い → 位 胃 …) は、その読みだけの文節のときだけ (いきを → 位きを にしない)
+        if reading[..end].encode_utf16().count() == 1 && end < reading.len() {
+            break;
+        }
+        let suffix = &reading[end..];
+        // 残りが助詞など (はし|を) のときだけ。語の途中 (ふく|ざつな) では使わない
+        if !ENDINGS.contains(&suffix) {
+            continue;
+        }
+        if let Some(words) = map.get(&reading[..end]) {
+            return words.iter().map(|word| format!("{word}{suffix}")).collect();
+        }
+    }
+    Vec::new()
+}
+
+/// 物質名・元素名・証券コードの候補。
+/// えんかなとりうむ → NaCl・NaCl (FW=58.44)、すいそ → H・H (AW=1.0080)、1301 → (株)極洋。
+/// 本家の ChemicalFormulaConversion・ElementConversion・StockCodeConversion に当たる。
+/// 質量を計算できない式は、式だけを出す (ダミーの質量は付けない)。
+pub(crate) fn utility_dictionary_candidates(reading: &str) -> Vec<String> {
+    static CANDIDATES: OnceLock<HashMap<String, Vec<String>>> = OnceLock::new();
+    let candidates = CANDIDATES.get_or_init(|| {
+        let mut map: HashMap<String, Vec<String>> = HashMap::new();
+        let add = |map: &mut HashMap<String, Vec<String>>, reading: &str, values: Vec<String>| {
+            let entry = map.entry(reading.to_owned()).or_default();
+            for value in values {
+                if !entry.contains(&value) {
+                    entry.push(value);
+                }
+            }
+        };
+        // 元素名 → 元素記号と略記標準原子量
+        let mut weights: HashMap<&'static str, f64> = HashMap::new();
+        for line in crate::system_data::text("chemical-elements.txt")
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+        {
+            let fields: Vec<_> = line.split('\t').collect();
+            if fields.len() != 3 {
+                continue;
+            }
+            if let Ok(weight) = fields[2].parse::<f64>() {
+                weights.insert(fields[1], weight);
+            }
+            let values = if fields[2] == "-" {
+                vec![fields[1].to_owned()]
+            } else {
+                vec![
+                    fields[1].to_owned(),
+                    format!("{} (AW={})", fields[1], fields[2]),
+                ]
+            };
+            add(&mut map, fields[0], values);
+        }
+        // 物質名 → 化学式と分子量・式量
+        for line in crate::system_data::text("chemical-compounds.txt")
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+        {
+            let fields: Vec<_> = line.split('\t').collect();
+            if fields.len() != 5 {
+                continue;
+            }
+            let formula = fields[2].replace('・', "·");
+            let shown = chemical_subscript(&formula);
+            let mut values = vec![shown.clone()];
+            if matches!(fields[3], "MW" | "FW") {
+                if let Some(mass) = chemical_mass(&formula, &weights) {
+                    values.push(format!("{shown} ({}={})", fields[3], format_mass(mass)));
+                }
+            }
+            add(&mut map, fields[0], values);
+        }
+        // 証券コード → 上場会社の社名
+        for line in crate::system_data::text("stock-codes.txt")
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+        {
+            if let Some((code, name)) = line.split_once('\t') {
+                add(&mut map, code, vec![name.to_owned()]);
+            }
+        }
+        map
+    });
+    candidates.get(reading).cloned().unwrap_or_default()
+}
+
+/// 英単語のカタカナ表記 (katakana-spellings.txt)。export → エクスポート。
+pub(crate) fn katakana_spellings(word: &str) -> Vec<String> {
+    static SPELLINGS: OnceLock<HashMap<&'static str, Vec<&'static str>>> = OnceLock::new();
+    let spellings = SPELLINGS.get_or_init(|| {
+        let mut map: HashMap<&'static str, Vec<&'static str>> = HashMap::new();
+        for line in crate::system_data::text("katakana-spellings.txt")
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+        {
+            let mut fields = line.split_whitespace();
+            if let Some(word) = fields.next() {
+                let values: Vec<_> = fields.collect();
+                if !values.is_empty() {
+                    map.entry(word).or_default().extend(values);
+                }
+            }
+        }
+        map
+    });
+    spellings
+        .get(word)
+        .map(|values| values.iter().map(|value| (*value).to_owned()).collect())
+        .unwrap_or_default()
+}
+
+/// 化学式の数字を下付きにする (H2O → H₂O)。水和物の係数 (·7H2O の 7) はそのまま。
+fn chemical_subscript(formula: &str) -> String {
+    const SUBSCRIPTS: &[char] = &['₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉'];
+    let mut shown = String::with_capacity(formula.len());
+    let mut hydrate_coefficient = false;
+    for character in formula.chars() {
+        match character {
+            '·' | '.' => {
+                hydrate_coefficient = true;
+                shown.push(character);
+            }
+            '0'..='9' if !hydrate_coefficient => {
+                shown.push(SUBSCRIPTS[character as usize - '0' as usize]);
+            }
+            _ => {
+                hydrate_coefficient = false;
+                shown.push(character);
+            }
+        }
+    }
+    shown
+}
+
+/// 質量の表示。本家の "0.######" と同じく、小数第 6 位までの末尾の 0 を落とす。
+fn format_mass(mass: f64) -> String {
+    let text = format!("{mass:.6}");
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
+/// 化学式の分子量・式量。元素記号が分からない式や読めない式は None。
+fn chemical_mass(formula: &str, weights: &HashMap<&'static str, f64>) -> Option<f64> {
+    let counts = chemical_counts(formula, weights)?;
+    let mut mass = 0.0;
+    for (symbol, count) in counts {
+        mass += weights.get(symbol.as_str())? * count;
+    }
+    Some(mass)
+}
+
+/// 化学式の元素ごとの数。水和物は · か . で分け、係数 (7H2O・½H2O) を掛ける。
+fn chemical_counts(
+    formula: &str,
+    weights: &HashMap<&'static str, f64>,
+) -> Option<HashMap<String, f64>> {
+    let mut total: HashMap<String, f64> = HashMap::new();
+    for part in formula.split(['·', '.']).filter(|part| !part.is_empty()) {
+        let (coefficient, rest) = if let Some(rest) = part.strip_prefix('½') {
+            (0.5, rest)
+        } else {
+            let digits = part.bytes().take_while(u8::is_ascii_digit).count();
+            if digits == 0 {
+                (1.0, part)
+            } else {
+                (part[..digits].parse::<f64>().ok()?, &part[digits..])
+            }
+        };
+        if coefficient <= 0.0 {
+            return None;
+        }
+        let mut parser = ChemicalParser {
+            chars: rest.chars().collect(),
+            position: 0,
+            weights,
+        };
+        let counts = parser.sequence(None)?;
+        if parser.position != parser.chars.len() || counts.is_empty() {
+            return None;
+        }
+        for (symbol, count) in counts {
+            *total.entry(symbol).or_default() += count * coefficient;
+        }
+    }
+    if total.is_empty() {
+        None
+    } else {
+        Some(total)
+    }
+}
+
+struct ChemicalParser<'a> {
+    chars: Vec<char>,
+    position: usize,
+    weights: &'a HashMap<&'static str, f64>,
+}
+
+impl ChemicalParser<'_> {
+    fn sequence(&mut self, terminator: Option<char>) -> Option<HashMap<String, f64>> {
+        let mut counts: HashMap<String, f64> = HashMap::new();
+        while self.position < self.chars.len() {
+            let current = self.chars[self.position];
+            if Some(current) == terminator {
+                self.position += 1;
+                return Some(counts);
+            }
+            match current {
+                // 結合の記号と、カルベンの孤立電子対の記号は数に影響しない
+                ':' | '-' | '=' | '≡' => self.position += 1,
+                '(' | '[' => {
+                    let close = if current == '(' { ')' } else { ']' };
+                    self.position += 1;
+                    let nested = self.sequence(Some(close))?;
+                    if nested.is_empty() {
+                        return None;
+                    }
+                    let multiplier = self.number()?;
+                    for (symbol, count) in nested {
+                        *counts.entry(symbol).or_default() += count * multiplier;
+                    }
+                }
+                ')' | ']' => return None,
+                'A'..='Z' => {
+                    let start = self.position;
+                    self.position += 1;
+                    while self
+                        .chars
+                        .get(self.position)
+                        .is_some_and(|c| c.is_ascii_lowercase())
+                    {
+                        self.position += 1;
+                    }
+                    let symbol: String = self.chars[start..self.position].iter().collect();
+                    if !self.weights.contains_key(symbol.as_str()) {
+                        return None;
+                    }
+                    let count = self.number()?;
+                    *counts.entry(symbol).or_default() += count;
+                }
+                _ => return None,
+            }
+        }
+        if terminator.is_none() {
+            Some(counts)
+        } else {
+            None
+        }
+    }
+
+    fn number(&mut self) -> Option<f64> {
+        let start = self.position;
+        while self
+            .chars
+            .get(self.position)
+            .is_some_and(|c| c.is_ascii_digit())
+        {
+            self.position += 1;
+        }
+        if start == self.position {
+            return Some(1.0);
+        }
+        let text: String = self.chars[start..self.position].iter().collect();
+        let number = text.parse::<f64>().ok()?;
+        if number > 0.0 {
+            Some(number)
+        } else {
+            None
+        }
+    }
 }
 
 impl Dictionary {
@@ -228,6 +511,8 @@ impl Dictionary {
             raw.to_ascii_uppercase(),
             crate::kana::fullwidth(raw),
         ]);
+        // 英単語のカタカナ表記 (export → エクスポート) は、既存の候補の後ろに足す。
+        values.extend(katakana_spellings(&raw.to_ascii_lowercase()));
         let mut unique = vec![];
         for value in values {
             if !unique.contains(&value) {
@@ -277,6 +562,7 @@ impl Dictionary {
                 ),
                 candidates: Arc::default(),
                 domain: Arc::default(),
+                domain_common: Arc::default(),
                 head_only_phrases: HashSet::new(),
                 emoji: Arc::default(),
                 kana_words: PrefixIndex::bundled(include_bytes!(concat!(
@@ -324,7 +610,22 @@ impl Dictionary {
                     }
                 }
             }
-            // 分野の辞書 (domain-*.txt)。形式は「読み<Tab>表記<Tab>表記 …」、行頭が # の行はコメント
+            // 敬語の候補 (keigo-words.txt)。いう → おっしゃる・申す。最初の候補にはせず、
+            // ひらがな・カタカナより前に並ぶよう、ふだんの候補に足す。
+            for line in crate::system_data::text("keigo-words.txt")
+                .lines()
+                .filter(|line| !line.starts_with('#'))
+            {
+                let mut fields = line.split('\t');
+                if let Some(reading) = fields.next() {
+                    let values: Vec<_> = fields.filter(|word| !word.is_empty()).collect();
+                    if !reading.is_empty() && !values.is_empty() {
+                        dict.add(reading, values.into_iter());
+                    }
+                }
+            }
+            // 分野の辞書 (domain-*.txt)。形式は「読み<Tab>表記<Tab>表記 …」、行頭が # の行はコメント。
+            // 読みの先頭が + の行は本家で RARE でない読みで、ひらがな・カタカナより前に並べる。
             for name in crate::system_data::domain_names() {
                 for line in crate::system_data::text(name).lines() {
                     if line.starts_with('#') {
@@ -332,8 +633,12 @@ impl Dictionary {
                     }
                     // 読みの後ろはタブ区切り。表記の中の空白は語の一部なので、行全体をタブで分ける
                     let mut fields = line.split('\t');
-                    let Some(reading) = fields.next().map(str::trim) else {
+                    let Some(raw_reading) = fields.next().map(str::trim) else {
                         continue;
+                    };
+                    let (common, reading) = match raw_reading.strip_prefix('+') {
+                        Some(reading) => (true, reading),
+                        None => (false, raw_reading),
                     };
                     let values: Vec<_> = fields
                         .map(str::trim)
@@ -342,7 +647,12 @@ impl Dictionary {
                     if reading.is_empty() || values.is_empty() {
                         continue;
                     }
-                    let entry = Arc::make_mut(&mut dict.domain)
+                    let map = if common {
+                        &mut dict.domain_common
+                    } else {
+                        &mut dict.domain
+                    };
+                    let entry = Arc::make_mut(map)
                         .entry(reading)
                         .or_insert_with(|| Vec::with_capacity(values.len()));
                     for value in values {
@@ -439,9 +749,33 @@ impl Dictionary {
             })
             .cloned()
             .collect();
+        // プラグインの候補は、同梱の辞書より先に並べる (利用者が自分で入れたもの)。
+        let plugin_words = crate::plugin::candidates(reading);
+        if !plugin_words.is_empty() {
+            let mut merged = plugin_words;
+            for value in values {
+                if !merged.contains(&value) {
+                    merged.push(value);
+                }
+            }
+            values = merged;
+        }
         let converted = self.convert(reading);
         if converted != reading && !values.contains(&converted) {
             values.insert(0, converted);
+        }
+        // 本家で RARE でない分野の辞書の語 (一般の語・社名・記号など) は、変換エンジンが
+        // 出せない語なので、最初の候補にはせず、ひらがな・カタカナより前に並べる。
+        // 英字・記号だけの語 (ぺん → PEN) は、従来の候補の並びどおり、かなの後ろに並べる。
+        let domain_common = self.domain_common_words(reading);
+        let japanese = |word: &str| {
+            word.chars()
+                .any(|c| crate::linguistics::kana(c) || crate::linguistics::kanji(c))
+        };
+        for word in domain_common.iter().filter(|word| japanese(word)) {
+            if !values.contains(word) {
+                values.push(word.clone());
+            }
         }
         let katakana = romaji::katakana(reading);
         for value in [
@@ -451,6 +785,11 @@ impl Dictionary {
         ] {
             if !values.contains(&value) {
                 values.push(value);
+            }
+        }
+        for word in domain_common.iter().filter(|word| !japanese(word)) {
+            if !values.contains(word) {
+                values.push(word.clone());
             }
         }
         // 分野の辞書の語 (病名・駅名など) は、使わない人には要らない候補なので、
@@ -470,6 +809,12 @@ impl Dictionary {
         if reading == "ばーじょん" {
             values.push(crate::version::candidate(front));
         }
+        // 物質名・元素名・証券コードの候補 (化学式・元素記号・社名) は、ふだんの候補の後ろに足す。
+        for word in utility_dictionary_candidates(reading) {
+            if !values.contains(&word) {
+                values.push(word);
+            }
+        }
         for word in words {
             if !values.contains(word) {
                 values.push(word.clone());
@@ -486,33 +831,26 @@ impl Dictionary {
     /// 分野の辞書の候補 (病名・駅名・人名など)。文節の読みは助詞などを含む (せんたんきょだいしょうの) ので、
     /// 辞書にある最長の先頭部分を置き換え、残りはかなのまま付ける (先端巨大症の)。
     pub fn domain_words(&self, reading: &str) -> Vec<String> {
-        // 語の後ろに付いていてよい助詞・「だ」など
-        const ENDINGS: &[&str] = &[
-            "", "を", "が", "は", "に", "で", "と", "も", "へ", "の", "や", "な", "だ", "です",
-            "から", "まで", "より", "って", "とか", "さ", "ね", "よ",
-        ];
-        for end in reading.char_indices().map(|(i, c)| i + c.len_utf8()).rev() {
-            // 1 文字の読み (い → 位 胃 …) は、その読みだけの文節のときだけ (いきを → 位きを にしない)
-            if reading[..end].encode_utf16().count() == 1 && end < reading.len() {
-                break;
-            }
-            let suffix = &reading[end..];
-            // 残りが助詞など (はし|を) のときだけ。語の途中 (ふく|ざつな) では使わない
-            if !ENDINGS.contains(&suffix) {
-                continue;
-            }
-            if let Some(words) = self.domain.get(&reading[..end]) {
-                return words.iter().map(|word| format!("{word}{suffix}")).collect();
-            }
-        }
-        Vec::new()
+        domain_lookup(&self.domain, reading)
+    }
+
+    /// 本家で RARE でない分野の辞書の候補 (一般の語・社名・記号など)。
+    pub fn domain_common_words(&self, reading: &str) -> Vec<String> {
+        domain_lookup(&self.domain_common, reading)
     }
 
     pub fn emoji(&self, reading: &str) -> Vec<String> {
-        self.emoji
+        let mut words: Vec<String> = self
+            .emoji
             .get(reading)
             .map(|words| words.iter().rev().cloned().collect())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        for value in crate::plugin::emoji(reading) {
+            if !words.contains(&value) {
+                words.push(value);
+            }
+        }
+        words
     }
 
     /// Deterministic reverse lookup for selection reconversion. Ambiguous
@@ -534,14 +872,6 @@ impl Dictionary {
     /// Dictionary fallback, used when no system kana-kanji converter is attached.
     /// Longest readings win; this is intentionally not a replacement for Mozc.
     pub fn convert(&self, reading: &str) -> String {
-        #[cfg(any(target_os = "android", target_os = "ios", feature = "bundled-mozc"))]
-        {
-            let mozc = crate::portable_mozc::bundled();
-            let candidates = mozc.convert(reading);
-            if let Some(top) = candidates.first().filter(|s| !s.is_empty()) {
-                return top.clone();
-            }
-        }
         let mut rest = reading;
         let mut out = String::new();
         let mut boundary = true;
@@ -578,80 +908,6 @@ impl Dictionary {
             }
         }
         out
-    }
-
-    /// Smart conversion: if the input already contains settled Kanji phrases,
-    /// only convert the hiragana portions and preserve the Kanji as-is.
-    /// This avoids re-converting already correct text and dramatically improves
-    /// accuracy on mixed inputs (83%+ of real-world IME sentences).
-    pub fn convert_smart(&self, input: &str) -> String {
-        fn is_cjk(c: char) -> bool {
-            matches!(
-                c,
-                '\u{4E00}'..='\u{9FFF}' | '\u{3400}'..='\u{4DBF}' | '\u{F900}'..='\u{FAFF}'
-            )
-        }
-        if !input.chars().any(is_cjk) {
-            let raw_conv = self.convert(input);
-            return crate::transducer::normalize(&raw_conv);
-        }
-
-        let chars: Vec<char> = input.chars().collect();
-        let mut result = String::new();
-        let mut hira_buf = String::new();
-        let mut i = 0;
-        while i < chars.len() {
-            if is_cjk(chars[i]) {
-                if !hira_buf.is_empty() {
-                    result.push_str(&self.convert(&hira_buf));
-                    hira_buf.clear();
-                }
-                let mut j = i;
-                while j < chars.len() {
-                    if is_cjk(chars[j]) {
-                        j += 1;
-                        continue;
-                    }
-                    if matches!(chars[j], '。' | '！' | '？' | '、' | '，' | '.' | '!' | '?') {
-                        j += 1;
-                        break;
-                    }
-                    if !chars[j].is_ascii_alphabetic()
-                        && matches!(
-                            chars[j],
-                            '\u{30A0}'..='\u{30FF}' | '\u{FF00}'..='\u{FFEF}' | '0'..='9' | '々' | '〇'
-                        )
-                    {
-                        j += 1;
-                        continue;
-                    }
-                    let hira_start = j;
-                    while j < chars.len()
-                        && !is_cjk(chars[j])
-                        && !matches!(chars[j], '。' | '！' | '？')
-                    {
-                        j += 1;
-                    }
-                    let hira_len = j - hira_start;
-                    if hira_len <= 4 || (j < chars.len() && is_cjk(chars[j])) {
-                        continue;
-                    } else {
-                        j = hira_start;
-                        break;
-                    }
-                }
-                let settled: String = chars[i..j].iter().collect();
-                result.push_str(&settled);
-                i = j;
-            } else {
-                hira_buf.push(chars[i]);
-                i += 1;
-            }
-        }
-        if !hira_buf.is_empty() {
-            result.push_str(&self.convert(&hira_buf));
-        }
-        crate::transducer::normalize(&result)
     }
 
     pub fn mixed(&self, raw: &str, final_input: bool) -> String {
@@ -907,38 +1163,6 @@ impl Dictionary {
             );
         }
         let lower = raw.to_ascii_lowercase();
-        // Split English word + attached Japanese particle or verb suffix
-        if !self.is_english(&lower) && !self.common_english.contains(lower.as_str()) {
-            for particle in [
-                "kara", "made", "yori", "nara", "shite", "shita", "shimasu", "suru", "desu", "no",
-                "ga", "wo", "ni", "de", "to", "ha", "mo", "wa", "he", "ya",
-            ] {
-                for eng_len in (3..=lower.len().saturating_sub(particle.len())).rev() {
-                    let stem = &lower[..eng_len];
-                    if (self.common_english.contains(stem) || self.english.contains(stem))
-                        && !self.is_japanese(stem)
-                        && lower[eng_len..].starts_with(particle)
-                    {
-                        let tail = &raw[eng_len + particle.len()..];
-                        if tail.is_empty()
-                            || romaji::analyze(&lower[eng_len + particle.len()..], true).valid
-                        {
-                            let tail_result = if tail.is_empty() {
-                                String::new()
-                            } else {
-                                self.mixed_word(tail, final_input)
-                            };
-                            return format!(
-                                "{}{}{}",
-                                &raw[..eng_len],
-                                romaji::hiragana(particle, true),
-                                tail_result
-                            );
-                        }
-                    }
-                }
-            }
-        }
         if self.starts_with_japanese_reading(raw) {
             let upper = raw.bytes().position(|c| c.is_ascii_uppercase()).unwrap();
             return format!(
@@ -1125,7 +1349,7 @@ impl Dictionary {
         // Shortest-path segmentation over ASCII byte boundaries. Unknown syllables
         // remain kana; dictionary words can form English islands inside Japanese.
         let n = raw.len();
-        let (mut boundaries, pending_start) = romaji::unit_boundaries(
+        let (boundaries, pending_start) = romaji::unit_boundaries(
             &lower,
             |prefix| {
                 (0..prefix.len().saturating_sub(2)).any(|start| {
@@ -1138,33 +1362,6 @@ impl Dictionary {
             },
             |prefix| self.known_english(prefix),
         );
-        let start_points: Vec<usize> = (0..n).filter(|&s| s == 0 || boundaries[s]).collect();
-        for start in start_points {
-            for end in start + 3..=n.min(start + 24) {
-                let piece = &lower[start..end];
-                if (self.common_english.contains(piece)
-                    || self.english.contains(piece)
-                    || self.readable_english.contains(piece)
-                    || self.proper.contains(piece))
-                    && !self.is_japanese(piece)
-                {
-                    let follows_particle = [
-                        "wo", "ga", "ni", "de", "to", "ha", "mo", "wa", "he", "ya", "kara", "made",
-                        "yori", "nara", "shite", "shita", "suru", "desu", "da", "na",
-                    ]
-                    .iter()
-                    .any(|p| lower[end..].starts_with(p));
-                    let preceded_by_jp = start == 0 || boundaries[start] || {
-                        let prev = (0..start).rev().find(|&p| boundaries[p]).unwrap_or(0);
-                        romaji::analyze(&lower[prev..start], true).valid
-                    };
-                    if follows_particle || preceded_by_jp || end == n {
-                        boundaries[start] = true;
-                        boundaries[end] = true;
-                    }
-                }
-            }
-        }
         let mut costs = vec![f64::INFINITY; n + 1];
         let mut paths = vec![(0, false); n + 1];
         costs[0] = 0.0;
@@ -1290,19 +1487,11 @@ impl Dictionary {
                         || i > 0 && !paths[i].1 && !self.common_english.contains(piece));
                 // Readable English candidates after Japanese need the same
                 // contextual evidence as IsEnglishSpan (kono|tea -> このてあ).
-                let followed_by_jp_particle = [
-                    "wo", "ga", "ni", "de", "to", "ha", "mo", "wa", "he", "ya", "kara", "made",
-                    "yori", "nara", "shite", "shita", "shimasu", "suru", "desu", "da", "na",
-                ]
-                .iter()
-                .any(|p| lower[end..].starts_with(p));
                 let ambiguous_japanese = english_piece
                     && i > 0
                     && !paths[i].1
                     && strict.valid
                     && strict.partial.is_empty()
-                    && !(followed_by_jp_particle
-                        && (self.common_english.contains(piece) || self.english.contains(piece)))
                     && {
                         let next = (end + 1..=n).find(|p| boundaries[*p]).unwrap_or(n);
                         let next = if pending_start == Some(next) { n } else { next };
@@ -1341,11 +1530,6 @@ impl Dictionary {
                         && !self.japanese_prefix(piece)
                 {
                     0.1
-                } else if en
-                    && followed_by_jp_particle
-                    && (self.common_english.contains(piece) || self.english.contains(piece))
-                {
-                    0.2
                 } else if jp {
                     0.3
                 } else if en {
@@ -1748,6 +1932,55 @@ mod prefix_tests {
         assert_eq!(
             d.composition_scored("Goog", true, "", "", "Balanced"),
             "Goog"
+        );
+    }
+    #[test]
+    fn upstream_word_dictionaries_keep_rare_and_common_order() {
+        let dictionary = Dictionary::bundled();
+        let position = |reading: &str, word: &str| {
+            dictionary
+                .candidates(reading, "Asia/Tokyo")
+                .iter()
+                .position(|candidate| candidate == word)
+                .unwrap_or_else(|| panic!("{reading} の候補に {word} が無い"))
+        };
+        // RARE でない読み (+ の行) は、ひらがな・カタカナより前
+        assert!(position("たいりょうし", "耐量子") < position("たいりょうし", "たいりょうし"));
+        assert!(
+            position("むずかしいほうのさいとう", "齋藤")
+                < position("むずかしいほうのさいとう", "むずかしいほうのさいとう")
+        );
+        // RARE の読み (略語) と MISSPELLED の読みは、ひらがな・カタカナの後ろ
+        assert!(position("えーあい", "AI(人工知能)") > position("えーあい", "エーアイ"));
+        assert!(position("にやりいこーる", "≒") > position("にやりいこーる", "ニヤリイコール"));
+        // 英字だけの表記は、従来の候補の並びどおり、かなの後ろ
+        assert!(position("ぺん", "PEN") > position("ぺん", "ぺん"));
+        // 敬語は最初の候補にはせず、カタカナより前
+        let keigo = dictionary.candidates("いう", "Asia/Tokyo");
+        assert_ne!(keigo.first().map(String::as_str), Some("おっしゃる"));
+        assert!(position("いう", "おっしゃる") < position("いう", "イウ"));
+    }
+    #[test]
+    fn chemical_element_and_stock_candidates_are_appended() {
+        let dictionary = Dictionary::bundled();
+        let compound = dictionary.candidates("えんかなとりうむ", "Asia/Tokyo");
+        assert!(compound.iter().any(|word| word == "NaCl"), "{compound:?}");
+        assert!(
+            compound.iter().any(|word| word == "NaCl (FW=58.44)"),
+            "{compound:?}"
+        );
+        let element = dictionary.candidates("すいそ", "Asia/Tokyo");
+        assert!(
+            element.iter().any(|word| word == "H (AW=1.0080)"),
+            "{element:?}"
+        );
+        assert_eq!(utility_dictionary_candidates("1301"), ["(株)極洋"]);
+        // 英単語のカタカナ表記は、既存の候補の後ろ
+        let english = dictionary.english_candidates("export");
+        assert_eq!(english.first().map(String::as_str), Some("export"));
+        assert!(
+            english.iter().any(|word| word == "エクスポート"),
+            "{english:?}"
         );
     }
     #[test]

@@ -5,6 +5,11 @@
 mod native;
 #[cfg(target_os = "macos")]
 pub use native::{native_main, native_select_main};
+mod install;
+pub use install::{
+    install_app, install_distributed, start_input_method, start_log_dir, CommandRunner, Runner,
+    LSREGISTER,
+};
 mod selection;
 pub use selection::{select, SelectionSystem};
 

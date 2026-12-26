@@ -1,0 +1,36 @@
+# Meltype 分野の辞書: ギリシャ文字の基本24字 (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 字名は名古屋大学の「ギリシャ文字一覧表」と高知工科大学の「ギリシャ文字(アルファベットと読み方)」で照合。
+# https://www.trans.civil.nagoya-u.ac.jp/~miwa/Greek_letter.html
+# https://www.ele.kochi-tech.ac.jp/tacibana/etc/analog-intro/greek-alpha.html
+# 字名の読み (かい・ろー) はふだんの語の読みと重なるので、RARE にする。
+# 本家 Meltype の dictionaries/words/domain-greek-letters.txt (568878c3af815bfb5e07dedeb1aa46ed461eaeca) を tools/convert-upstream-word-dictionaries.py で変換した。
+# 形式: 読み<Tab>表記<Tab>表記 …。読みの先頭が + の行は RARE でない読みで、ふだんの候補として出る。
+# + の無い行は RARE の読み (MISSPELLED も含む) で、ひらがな・カタカナの後ろに出る。
+あるふぁ	Α	α
+いーた	Η	η
+えーた	Η	η
+いおた	Ι	ι
+いぷしろん	Ε	ε
+えぷしろん	Ε	ε
+うぷしろん	Υ	υ
+おみくろん	Ο	ο
+おめが	Ω	ω
+かい	Χ	χ
+かっぱ	Κ	κ
+がんま	Γ	γ
+くさい	Ξ	ξ
+ぐざい	Ξ	ξ
+しーた	Θ	θ
+しぐま	Σ	σ
+ぜーた	Ζ	ζ
+たう	Τ	τ
+でるた	Δ	δ
+にゅー	Ν	ν
+ぱい	Π	π
+ふぁい	Φ	φ
+ぷさい	Ψ	ψ
+べーた	Β	β
+みゅー	Μ	μ
+らむだ	Λ	λ
+ろー	Ρ	ρ

@@ -23,6 +23,18 @@
     "13. 打鍵数": "13. Keystrokes"
   },
   "fields": {
+    "PluginsEnabled": {
+      "label": "Use plugins",
+      "description": "Load bundled plugins and JSON expansion packs from the plugin folder. Plugins can add candidates, emoji, snippets, context rules, dictionaries, AI models, and settings. Plugins cannot run code. Off by default; use the plugin list below to toggle each plugin."
+    },
+    "PluginDirectory": {
+      "label": "Plugin folder",
+      "description": "Empty uses the plugins folder of the profile. Set this to use plugins from another folder."
+    },
+    "PluginDisabled": {
+      "label": "Plugins to skip",
+      "description": "Ids of plugins kept in the folder but not used, separated by commas (example.kaomoji, sample.weather)."
+    },
     "Enabled": {
       "label": "Enable Meltype",
       "description": "Turn the IME and keyboard input on or off."
@@ -529,6 +541,34 @@
     "英語": "English",
     "未確定": "Undecided",
     "ポータブル入力": "Portable input",
-    "編集可能な通常入力欄のみ対応。OS辞書・確定後訂正・学習保存は使用しません。": "Editable text fields only. OS dictionary, post-commit correction, and learning are not used."
+    "編集可能な通常入力欄のみ対応。OS辞書・確定後訂正・学習保存は使用しません。": "Editable text fields only. OS dictionary, post-commit correction, and learning are not used.",
+    "プラグイン": "Plugins",
+    "同梱プラグインと、プラグインフォルダーに入れたJSON拡張パックを切り替えます。プラグインはコードを実行できません。変更は「OK」または閉じるボタンで保存します。": "Toggle bundled plugins and JSON expansion packs in the plugin folder. Plugins cannot run code. Changes are saved with OK or the close button.",
+    "プラグインを使う": "Use plugins",
+    "読み直す": "Reload",
+    "プラグインを読み直しました。": "Plugins reloaded.",
+    "プラグインフォルダー": "Plugin folder",
+    "件が有効": "enabled",
+    "件": "plugins",
+    "条件に合うプラグインがありません。": "No plugins match the search.",
+    "読み込めなかったプラグイン": "Plugins that could not be loaded",
+    "同梱": "Bundled",
+    "追加": "Added",
+    "plugin.json で無効": "Disabled in plugin.json",
+    "全体がオフのため未使用": "Not used because plugins are off",
+    "配布元": "Homepage",
+    "詳細": "Details",
+    "詳細を閉じる": "Hide details",
+    "辞書": "Dictionaries",
+    "語": "words",
+    "（利用不可）": " (unavailable)",
+    "モデルの説明・配布元": "Model description and source",
+    "利用可能なモデルは「変換」のAIモデル一覧から選んでインストールできます。": "Available models can be selected and installed from the AI model list under Conversion.",
+    "プラグインの設定": "Plugin settings",
+    "候補": "Candidates",
+    "絵文字": "Emoji",
+    "定型句": "Snippets",
+    "文脈": "Context",
+    "変更は「OK」または閉じるボタンで保存します。": "Changes are saved with OK or the close button."
   }
 }

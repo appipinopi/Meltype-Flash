@@ -1,0 +1,85 @@
+# Meltype 分野の辞書: 雀魂 (CC BY-SA 4.0)
+# Copyright (C) 2026 Meltype Contributors
+# 既存の domain-works-*.txt より後に読み込む。重複する読みと表記は他の辞書に残す。
+# Wikipedia 各記事の投稿者によるデータを選別し、読みの補記・表記の整理・並べ替えを行った。
+# https://creativecommons.org/licenses/by-sa/4.0/
+# https://ja.wikipedia.org/wiki/Fate/kaleid_liner_プリズマ☆イリヤ
+# https://ja.wikipedia.org/wiki/かぐや様は告らせたい〜天才たちの恋愛頭脳戦〜
+# https://ja.wikipedia.org/wiki/アイドルマスター_シャイニーカラーズ
+# https://ja.wikipedia.org/wiki/アカギ_〜闇に降り立った天才〜
+# https://ja.wikipedia.org/wiki/咲-Saki-の登場人物
+# https://ja.wikipedia.org/wiki/斎藤千和
+# https://ja.wikipedia.org/wiki/日笠陽子
+# https://ja.wikipedia.org/wiki/賭ケグルイ
+# https://ja.wikipedia.org/wiki/雀魂
+# https://zh.wikipedia.org/wiki/雀魂
+# 本家 Meltype の dictionaries/words/domain-works2-mahjongsoul.txt (568878c3af815bfb5e07dedeb1aa46ed461eaeca) を tools/convert-upstream-word-dictionaries.py で変換した。
+# 形式: 読み<Tab>表記<Tab>表記 …。読みの先頭が + の行は RARE でない読みで、ふだんの候補として出る。
+# + の無い行は RARE の読み (MISSPELLED も含む) で、ひらがな・カタカナの後ろに出る。
+あかぎしげる	赤木しげる
+あさくらとおる	浅倉透
+あたらしあこ	新子憧
+あまえころも	天江衣
+いきしまみだり	生志摩妄
+いちかわひなな	市川雛菜
+いちひめ	一姫
+いぶくりす	イブ・クリス
+いりや	イリヤ
+えいん	エイン
+えりさ	エリサ
+おんじょうじとき	園城寺怜
+かごせい	花語青
+かごはく	花語白
+かーゔぃ	カーヴィ
+きりと	キリト
+きんう	キンウ
+ぎる	ギル
+くろ	クロ
+くろえ	クロエ
+さおとめめあり	早乙女芽亜里
+さたーん	サターン
+さみーる	サミール
+さら	サラ
+しのみやかぐや	四宮かぐや
+しのん	シノン
+しろがねけい	白銀圭
+しろがねみゆき	白銀御行
+しんしあ	シンシア
+じにあ	ジニア
+じゃばみゆめこ	蛇喰夢子
+じゅー	局
+じょせふ	ジョセフ
+せいらん	セイラン
+ぜくす	ゼクス
+たけいひさ	竹井久
+ちーしー	七夕
+にかいどう	二階堂
+にかいどうみき	二階堂美樹
+はやさかあい	早坂愛
+はらむらのどか	原村和
+はんな	ハンナ
+ひぐちまどか	樋口円香
+ひーり	ヒーリ
+ふぇいみん	非名
+ふくじみほこ	福路美穂子
+ふくまるこいと	福丸小糸
+ふーじー	福姫
+まとうさくら	間桐桜
+みき	美樹
+みやながさき	宮永咲
+みやながてる	宮永照
+みゆ	美遊
+みら	ミラ
+むーさ	ムーサ
+もふぃー	モフィー
+ももばみきらり	桃喰綺羅莉
+ゆえんしゃお	元宵
+ゆえんふぉん	袁楓
+ゆず	ゆず
+らいあん	ライアン
+りんらん	琳琅
+りーふぁ	リーファ
+るるーしゅらんぺるーじ	ルルーシュ・ランペルージ
+れいあ	レイア
+れいせい	レイセイ
+わしずいわお	鷲巣巌

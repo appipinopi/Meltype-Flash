@@ -30,6 +30,7 @@ pub mod mozc;
 pub mod number_candidates;
 mod phrase_spacing;
 pub mod plausible;
+pub mod plugin;
 pub mod portable_mozc;
 pub mod prefix_learning;
 pub mod protection;
@@ -49,9 +50,9 @@ pub mod storage;
 pub mod storage;
 mod system_data;
 pub mod time_candidates;
-pub mod transducer;
 pub mod typo;
 pub mod user_dictionary;
+pub mod utility_candidates;
 pub mod version;
 pub use session::{Session, SessionResult};
 

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     Mac 版の IME (mac/ の Swift) から呼ぶ、Meltype の入力の本体のライブラリ。
-    Mac で NativeAOT の共有ライブラリにする (mac/build.sh):
+    Mac で NativeAOT の共有ライブラリにする (mac-build example):
       dotnet publish src/Meltype.Mac.Native -c Release -r osx-arm64 -p:PublishAot=true -p:NativeLib=Shared
     PublishAot はここには書かない (書くと Windows でのふつうのビルドでも NuGet から AOT のコンパイラを取りに行くため)。
   -->

@@ -69,7 +69,7 @@ sudo dnf install ./Meltype-flash-Linux-x64.rpm
 `Meltype-flash-Linux-x64.tar.gz`を全体展開し、`Meltype-flash-linux`フォルダーで実行します。
 
 ```sh
-bash install.sh
+./meltype-flash --ibus-install --system
 ```
 
 導入後はログアウト・ログインし、OSのIBus入力ソースにMeltype-FLASHを追加して選びます。標準の配布物は補助辞書による変換に制限があります。
@@ -144,7 +144,7 @@ sudo dnf remove meltype-flash
 tar.gzの `--system` で導入した場合:
 
 ```sh
-sudo bash /usr/libexec/meltype-flash/ibus/install.sh --system --uninstall
+sudo /usr/libexec/meltype-flash/ibus/meltype-flash --ibus-install --system --uninstall
 ```
 
 個人の設定・学習は残ります。必要なデータを保存してから、削除するか判断してください。
@@ -159,13 +159,13 @@ Rust 1.88以上、Cリンカー、IBus / GLibの開発用パッケージが必�
 
 ```sh
 cargo test -p meltype-core --locked
-bash rust/build-linux.sh
+cargo run --locked -p meltype-cli --example build-linux
 ```
 
 `linux/build/Meltype-flash-linux` とtar.gzを作成します。ビルドだけではインストールしません。
 Mozcヘルパーがない場合は、補助辞書によるパッケージを作ります。
 fcitx5のRustアダプターは `linux/fcitx5` にあり、必要な開発用ライブラリとCMakeを使います。[Rust用CI](../.github/workflows/rust.yml) と [移行記録](../rust/MIGRATION.md) を参照してください。
-本家向けの `linux/build.sh` / `linux/install.sh` とFlashの上記スクリプトを取り違えないでください。
+本家向けの `linux/build.sh` / `linux/install.sh` とFlashの上記コマンドを取り違えないでください。
 
 <a id="ターミナルと追加の切替キー"></a>
 <h3><img src="../assets/branding/readme/linux/headings/c57b1c4f15b9.svg" alt="ターミナルと追加の切替キー" width="1000"></h3>
@@ -174,7 +174,7 @@ fcitx5のRustアダプターは `linux/fcitx5` にあり、必要な開発用ラ
 
 1.1.24以降の配布IBus版は、日本語キーボード（JIS）配列を既定にします。Meltype-FLASHを選んだまま半角/全角で日本語と英数を切り替えます。英数へ切り替えても配列は変えず、`2` は `2`、`Shift+2` は `"` になります。更新後はログアウト・ログインして、IBusが登録情報を読み直した状態でMeltype-FLASHを選択してください。
 
-USキーボードでは `bash install.sh --keyboard-layout us`、OS側の配列を継承する従来の動作では `bash install.sh --keyboard-layout default` を指定してインストールします。システム全体へ入れる場合は `sudo bash install.sh --system --keyboard-layout us` のように指定します。これらの明示指定を使う場合は、再インストール時も同じ指定を渡してください。OSやIBus側でシステム配列を強制する設定が有効な場合はそちらが優先されるため、日本語配列に合わせるか、配列の強制を解除してください。
+USキーボードでは `./meltype-flash --ibus-install --keyboard-layout us`、OS側の配列を継承する従来の動作では `./meltype-flash --ibus-install --keyboard-layout default` を指定してインストールします。システム全体へ入れる場合は `sudo ./meltype-flash --ibus-install --system --keyboard-layout us` のように指定します。これらの明示指定を使う場合は、再インストール時も同じ指定を渡してください。OSやIBus側でシステム配列を強制する設定が有効な場合はそちらが優先されるため、日本語配列に合わせるか、配列の強制を解除してください。
 
 Rust版IBusとfcitx5では、既存の設定 `ToggleKeyboardShortcuts` に `Shift+Space; Ctrl+Space` のように指定すると、それらを切替キーとして処理します。切替時は表示中の入力を一度だけ確定し、余分な空白を挿入しません。設定が空なら、Shift+Spaceの従来の動作を保ちます。
 
@@ -188,7 +188,7 @@ IBusはWSLの隔離したXvfb・D-Bus環境でも検証しています。通常�
 <a id="101の漢字変換"></a>
 <h2><img src="../assets/branding/readme/linux/headings/b9a45e8335c2.svg" alt="1.0.6の漢字変換" width="1000"></h2>
 
-正式配布にはMozc変換ヘルパーとライセンスを同梱します。1.0.0でひらがなのまま変換できなかった場合は、1.0.6のパッケージ全体を更新し、サインアウト・サインイン後にMeltype-FLASHを選び直してください。ソースビルドでは先に `bash native/mozc/build-mozc-helper.sh` を実行し、`MELTYPE_REQUIRE_MOZC=1 bash rust/build-linux.sh` で同梱を確認できます。
+正式配布にはMozc変換ヘルパーとライセンスを同梱します。1.0.0でひらがなのまま変換できなかった場合は、1.0.6のパッケージ全体を更新し、サインアウト・サインイン後にMeltype-FLASHを選び直してください。ソースビルドでは先に `cargo run --locked -p meltype-cli --example build-mozc-helper` を実行し、`MELTYPE_REQUIRE_MOZC=1 cargo run --locked -p meltype-cli --example build-linux` で同梱を確認できます。
 
 ## 1.0.6のLinux機能
 

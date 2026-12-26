@@ -87,7 +87,7 @@ if [[ $all -eq 1 ]]; then
 fi
 
 if [[ "$(uname -s)" != Linux ]]; then
-    echo "Run this script inside Linux/WSL. For macOS use mac/build-cli.sh." >&2
+    echo "Run this script inside Linux/WSL. For macOS use: cargo run --locked -p meltype-cli --example mac-build-cli -- --all" >&2
     exit 1
 fi
 
@@ -139,9 +139,9 @@ if [[ $build_mozc -eq 1 ]]; then
     need clang
     need bazel
     if [[ -n "$bazel_cache" ]]; then
-        bash "$root/native/mozc/build-mozc-helper.sh" "$mozc_source" "$bazel_cache"
+        cargo run --locked --manifest-path "$root/Cargo.toml" -p meltype-cli --example build-mozc-helper -- "$mozc_source" "$bazel_cache"
     else
-        bash "$root/native/mozc/build-mozc-helper.sh" "$mozc_source"
+        cargo run --locked --manifest-path "$root/Cargo.toml" -p meltype-cli --example build-mozc-helper -- "$mozc_source"
     fi
 fi
 

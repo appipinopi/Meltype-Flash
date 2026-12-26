@@ -76,7 +76,7 @@ fn build(env: &mut JNIEnv, activity: JObject) -> Result<Value> {
         .and_then(|v| v.i())
         .map_err(|e| e.to_string())?;
     let labels = env
-        .new_object_array(6, "java/lang/String", JObject::null())
+        .new_object_array(7, "java/lang/String", JObject::null())
         .map_err(|e| e.to_string())?;
     for (index, label) in [
         "入力設定",
@@ -85,6 +85,7 @@ fn build(env: &mut JNIEnv, activity: JObject) -> Result<Value> {
         "学習",
         "プロファイル",
         "バックアップ・診断",
+        "プラグイン",
     ]
     .iter()
     .enumerate()

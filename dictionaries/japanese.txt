@@ -153,3 +153,6 @@ dokyumento
 
 # 「入れ方を」「入れて」で英単語 ire を切り出さない。
 irekata irete iremasu iremasita iremashita iremasen
+
+# 本家 Meltype (dictionaries/tables/japanese.txt) の追加語
+myon zenzai karukan

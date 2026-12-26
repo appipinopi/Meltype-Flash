@@ -24,7 +24,7 @@ class SyncRegressionTests(unittest.TestCase):
         self.replace('docs/ci-legacy/build.yml',"github.repository == 'yksr-melt/Meltype'",'true')
         self.assertTrue(any('C# automation' in error for error in audit.inspect(self.root)))
     def test_shared_ime_id_is_rejected(self):
-        self.replace('rust/Manage-Windows.ps1','C540BAF6-88B1-5B30-B524-2C8702B034FC','417D801B-A9BD-4C26-BD16-356A825A6998')
+        self.replace('rust/settings-app/src/windows_manage.rs','C540BAF6-88B1-5B30-B524-2C8702B034FC','417D801B-A9BD-4C26-BD16-356A825A6998')
         self.assertTrue(any('registration' in error for error in audit.inspect(self.root)))
     def test_settings_executable_cannot_be_reverted(self):
         self.replace('rust/settings-app/Cargo.toml','name = "meltype-flash"','name = "meltype-settings"')

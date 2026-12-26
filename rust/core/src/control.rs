@@ -51,8 +51,14 @@ pub fn execute(store: &Store, r: &Value) -> io::Result<Value> {
             )?)
         }
         "settings_get" => Ok(serde_json::to_value(store.settings()?)?),
-        "settings_schema" => Ok(crate::settings_schema::schema()),
+        "settings_schema" => {
+            let settings = store.settings()?;
+            crate::plugin::configure(&settings, &store.directory.join("plugins"));
+            Ok(crate::settings_schema::schema())
+        }
         "settings_schema_export" => {
+            let settings = store.settings()?;
+            crate::plugin::configure(&settings, &store.directory.join("plugins"));
             store.change_settings(|s| {
                 atomic_write(
                     &store.directory.join("config.schema.json"),
@@ -74,10 +80,23 @@ pub fn execute(store: &Store, r: &Value) -> io::Result<Value> {
             };
             let opened = parse("opened")?;
             let edited = parse("edited")?;
+            // 編集後のプラグイン設定も検証できるよう、保存前に編集後の状態で読み込む。
+            crate::plugin::configure(&edited, &store.directory.join("plugins"));
+            for spec in crate::plugin::setting_specs() {
+                if let Some(value) = edited.0.get(&spec.key) {
+                    if let Err(error) = spec.validate(value) {
+                        let current = store.settings()?;
+                        crate::plugin::configure(&current, &store.directory.join("plugins"));
+                        return Err(io::Error::other(error));
+                    }
+                }
+            }
             store.change_settings(|current| {
                 *current = crate::settings::Settings::merge_edits(&opened, &edited, current);
                 Ok(())
             })?;
+            let settings = store.settings()?;
+            crate::plugin::configure(&settings, &store.directory.join("plugins"));
             Ok(json!({"saved":true}))
         }
         "settings_set" => {
@@ -86,8 +105,50 @@ pub fn execute(store: &Store, r: &Value) -> io::Result<Value> {
                 .get("value")
                 .ok_or_else(|| io::Error::other("missing value"))?
                 .clone();
+            let current = store.settings()?;
+            crate::plugin::configure(&current, &store.directory.join("plugins"));
             store.change_settings(|s| s.set(name, value))?;
+            let settings = store.settings()?;
+            crate::plugin::configure(&settings, &store.directory.join("plugins"));
             Ok(json!({"saved":true}))
+        }
+        "plugins_list" => {
+            let settings = store.settings()?;
+            let directory = store.directory.join("plugins");
+            crate::plugin::configure(&settings, &directory);
+            let discovered = crate::plugin::discover(&settings, &directory);
+            Ok(json!({
+                "pluginsEnabled": discovered.plugins_enabled,
+                "directory": discovered.directory,
+                "plugins": discovered.plugins,
+                "errors": discovered.errors,
+                "dictionaryPacks": crate::plugin::dictionary_summaries(),
+                "aiModels": crate::plugin::models(),
+                "settings": crate::plugin::setting_specs(),
+            }))
+        }
+        "plugin_set_enabled" => {
+            let id = field(r, "id")?;
+            let enabled = r["enabled"]
+                .as_bool()
+                .ok_or_else(|| io::Error::other("enabled must be a boolean"))?;
+            store.change_settings(|s| {
+                if enabled {
+                    s.set("PluginsEnabled", json!(true))?;
+                }
+                crate::plugin::set_enabled(s, id, enabled)
+            })?;
+            let settings = store.settings()?;
+            crate::plugin::configure(&settings, &store.directory.join("plugins"));
+            Ok(json!({"saved":true,"id":id,"enabled":enabled}))
+        }
+        "plugins_reload" => {
+            let settings = store.settings()?;
+            let loaded = crate::plugin::configure(&settings, &store.directory.join("plugins"));
+            Ok(json!({
+                "plugins": loaded.registry.plugins().len(),
+                "errors": loaded.errors,
+            }))
         }
         "profile_add" | "profile_switch" | "profile_delete" => {
             let name = field(r, "name")?;
@@ -96,6 +157,8 @@ pub fn execute(store: &Store, r: &Value) -> io::Result<Value> {
                 "profile_switch" => s.switch_profile(name),
                 _ => s.remove_profile(name),
             })?;
+            let settings = store.settings()?;
+            crate::plugin::configure(&settings, &store.directory.join("plugins"));
             Ok(json!({"saved":true}))
         }
         "dictionary_list" => Ok(serde_json::to_value(
@@ -104,17 +167,42 @@ pub fn execute(store: &Store, r: &Value) -> io::Result<Value> {
         "dictionary_set" => {
             let reading = user_dictionary::hiragana(field(r, "reading")?.trim());
             let word = field(r, "word")?.trim();
-            if !user_dictionary::valid(&reading, word) {
-                return Err(io::Error::other("invalid reading or word"));
+            // 分類 (#2426・#2484)。省略したら今の分類のまま、空文字なら分類なし。
+            let category = r["category"].as_str();
+            if !user_dictionary::valid(&reading, word)
+                || category.is_some_and(|c| !user_dictionary::valid_label(c.trim()))
+            {
+                return Err(io::Error::other("invalid reading, word or category"));
             }
             store.update(|s| {
-                let entries = s.preferences.user_dictionary.entry(reading).or_default();
+                let entries = s
+                    .preferences
+                    .user_dictionary
+                    .entry(reading.clone())
+                    .or_default();
                 if !entries.iter().any(|w| w == word) {
                     entries.insert(0, word.into());
+                }
+                if let Some(category) = category {
+                    user_dictionary::set_category(
+                        &mut s.preferences.user_dictionary_categories,
+                        &reading,
+                        word,
+                        category,
+                    );
                 }
                 Ok(())
             })?;
             Ok(json!({"saved":true}))
+        }
+        "dictionary_categories" => {
+            let state = store.load()?;
+            Ok(json!({
+                "categories": user_dictionary::categories(
+                    state.preferences.user_dictionary_categories.values().map(String::as_str),
+                ),
+                "words": state.preferences.user_dictionary_categories,
+            }))
         }
         "dictionary_remove" => {
             let reading = field(r, "reading")?;
@@ -124,8 +212,15 @@ pub fn execute(store: &Store, r: &Value) -> io::Result<Value> {
                     if let Some(words) = s.preferences.user_dictionary.get_mut(reading) {
                         words.retain(|w| w != word);
                     }
+                    s.preferences
+                        .user_dictionary_categories
+                        .remove(&user_dictionary::category_key(reading, word));
                 } else {
                     s.preferences.user_dictionary.remove(reading);
+                    let prefix = format!("{reading}\t");
+                    s.preferences
+                        .user_dictionary_categories
+                        .retain(|key, _| !key.starts_with(&prefix));
                 }
                 Ok(())
             })?;
@@ -135,11 +230,23 @@ pub fn execute(store: &Store, r: &Value) -> io::Result<Value> {
             let import = user_dictionary::parse(&std::fs::read(field(r, "path")?)?)?;
             let count = store.update(|s| {
                 let mut count = 0;
-                for (reading, word) in import.words {
-                    let entries = s.preferences.user_dictionary.entry(reading).or_default();
-                    if !entries.contains(&word) {
-                        entries.insert(0, word);
+                for entry in import.entries {
+                    let entries = s
+                        .preferences
+                        .user_dictionary
+                        .entry(entry.reading.clone())
+                        .or_default();
+                    if !entries.contains(&entry.word) {
+                        entries.insert(0, entry.word.clone());
                         count += 1;
+                    }
+                    if !entry.category.is_empty() {
+                        user_dictionary::set_category(
+                            &mut s.preferences.user_dictionary_categories,
+                            &entry.reading,
+                            &entry.word,
+                            &entry.category,
+                        );
                     }
                 }
                 Ok(count)
