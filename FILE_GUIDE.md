@@ -21,7 +21,7 @@ WindowsのTSF → 登録された`MeltypeTip.dll`（`rust/native/src/tsf`）→ 
 
 ### 登録なしの入力と画面
 
-`Start-Portable.ps1` → 設定アプリの`--portable-keyboard` → 低レベルフックのキュー → UI Automationによる編集先の検査 → Core → Unicodeの確定配送です。Ctrl+Alt+Jで切り替えます。パスワード、読取専用、判別できない入力欄では取り込みません。OS辞書、ライブ変換、確定後訂正、学習保存はこのホストに未接続です。設定画面・候補の表示が元版と全て一致したという意味ではありません。
+設定アプリの`--start-portable` → `--portable-keyboard` → 低レベルフックのキュー → UI Automationによる編集先の検査 → Core → Unicodeの確定配送です。Ctrl+Alt+Jで切り替えます。パスワード、読取専用、判別できない入力欄では取り込みません。OS辞書、ライブ変換、確定後訂正、学習保存はこのホストに未接続です。設定画面・候補の表示が元版と全て一致したという意味ではありません。
 
 ### 辞書・設定・保存
 
@@ -46,10 +46,10 @@ cargo build -p meltype-settings -p meltype-cli -p meltype-tip-worker --release -
 # TSF DLLの両ABIビルド
 ./native/tip/build.ps1 -RustCore
 # 検査対象は展開した配布フォルダー
-./rust/Manage-Windows.ps1 -Action Inspect -Package <配布フォルダー>
+./meltype-flash.exe --manage-windows Inspect --package <配布フォルダー> | Out-Host
 ```
 
-ZIPの組み立ては`rust/package-windows.py --help`、C#との測定は`tools/benchmark-windows.py --help`を参照します。`Manage-Windows.ps1`のInstall/Update/Uninstallと実登録試験は管理者権限が必要です。実登録試験は元版の両ABI DLLが戻せる状態で行い、finallyで復元します。バイナリのコピーだけでIME登録済みと判断しません。
+ZIPの組み立ては`cargo run --locked -p meltype-cli --example package-windows -- --help`、C#との測定は`tools/benchmark-windows.py --help`を参照します。`--manage-windows`のInstall/Update/Uninstallと実登録試験は管理者権限が必要です。実登録試験は元版の両ABI DLLが戻せる状態で行い、finallyで復元します。バイナリのコピーだけでIME登録済みと判断しません。
 
 最新Core比較は各入力30試行・各版10プロセス、21/21の比較対象応答が一致し、全入力でRustの中央値が短い結果です。TSF・描画・OS辞書を含むIME全体の速度ではありません。箱ひげ図は外れ値を除外せず、元のms値から四分位を計算し、公開JSONから同じPNGを再作成できます。
 
@@ -143,7 +143,7 @@ Windowsで cargo test --workspace --locked は239件成功、手動試験2件は
 |ファイル|役割|主要要素|保持理由|
 |---|---|---|---|
 |[.gitignore](.gitignore)|生成物、個人設定、ローカルの機械情報をGit追跡から除外する規則。|.gitignore|実装・ビルドに必要|
-|[Build-Package.ps1](Build-Package.ps1)|元版C#のWindowsパッケージを生成する。Rust配布はrust/package-windows.pyを使う。|param、if、else、foreach|元版・比較に必要|
+|[Build-Package.ps1](Build-Package.ps1)|元版C#のWindowsパッケージを生成する。Rust配布はrust/cli/examples/package-windows.rsを使う。|param、if、else、foreach|元版・比較に必要|
 |[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)|「CODE_OF_CONDUCT」の手順・仕様・確認範囲を説明する。|CODE_OF_CONDUCT.md|説明・参照に必要|
 |[CONTRIBUTING.md](CONTRIBUTING.md)|「CONTRIBUTING」の手順・仕様・確認範囲を説明する。|CONTRIBUTING.md|説明・参照に必要|
 |[Cargo.lock](Cargo.lock)|Rust依存ライブラリの解決版とチェックサムを固定し、再現可能なビルドに使う。|Cargo.lock|実装・ビルドに必要|
@@ -195,23 +195,20 @@ Windowsで cargo test --workspace --locked は239件成功、手動試験2件は
 |---|---|---|---|
 |[rust/ACCEPTANCE.md](rust/ACCEPTANCE.md)|「元版互換の完了条件」の手順・仕様・確認範囲を説明する。|元版互換の完了条件、やめること（2026-10-20決定）、2026-10-20 FST・SQLiteと追加検証|説明・参照に必要|
 |[rust/MIGRATION.md](rust/MIGRATION.md)|移植の現在地、比較済み範囲、既知の不足、完了条件から外した無制限検証を記録する。|全機能移植の作業表、2026-10-21: 実IME導入確認・自動更新・ポータブル入力、現状（2026-10-20）|説明・参照に必要|
-|[rust/Manage-Windows.ps1](rust/Manage-Windows.ps1)|配布ハッシュ検査、版別導入・更新、両ABIの登録解除、検証済みファイルのCleanupを行う。|param、Get-Server、Get-InstallRoot、Assert-Administrator|実装・ビルドに必要|
 |[rust/README.md](rust/README.md)|Rust部分のビルド入口と各移植の経緯。現在の判定はMIGRATION/UPGRADEも参照する。|Meltype Rust 移植プレビュー、ビルド・確認、きょうはgoogleでけんさく|説明・参照に必要|
 |[rust/STORAGE.md](rust/STORAGE.md)|「辞書の保存と共同編集」の手順・仕様・確認範囲を説明する。|辞書の保存と共同編集、SQLiteへの移行、確認範囲|説明・参照に必要|
-|[rust/Start-Portable.ps1](rust/Start-Portable.ps1)|配布内dataを保存先にして登録なし入力を起動する。Ctrl+Alt+JでON/OFF、SettingsOnlyは画面のみ。|param、if、try|実装・ビルドに必要|
 |[rust/Test-InstalledIme.ps1](rust/Test-InstalledIme.ps1)|一時的に実IMEを導入し、両ABIの登録先・TSFプロファイル・COM起動を検査して元版へ復元する。UACが必要。|param、if、Server、foreach|実装・ビルドに必要|
-|[rust/Test-Manage-Windows.ps1](rust/Test-Manage-Windows.ps1)|OSウィンドウと表示の回帰・境界・失敗時の動作を検査する。|foreach、Expect-Rejection|実装・ビルドに必要|
+|[rust/Test-Manage-Windows.ps1](rust/Test-Manage-Windows.ps1)|実物の設定アプリで--manage-windowsのInspect・WhatIf・改竄拒否を検査する。登録はしない。|Invoke-Manager、Expect-Rejection|実装・ビルドに必要|
 |[rust/Test-StartupCli.ps1](rust/Test-StartupCli.ps1)|自動起動と保守コマンドの回帰・境界・失敗時の動作を検査する。|param、Run-Probe、try|実装・ビルドに必要|
 |[rust/Test-TrayStop.ps1](rust/Test-TrayStop.ps1)|トレイ表示と操作の回帰・境界・失敗時の動作を検査する。|param、try|実装・ビルドに必要|
-|[rust/Test-UpdateWindows.ps1](rust/Test-UpdateWindows.ps1)|OSウィンドウと表示の回帰・境界・失敗時の動作を検査する。|if、Get-Releases、Download-Asset、foreach|実装・ビルドに必要|
-|[rust/Test-WindowsLifecycle.ps1](rust/Test-WindowsLifecycle.ps1)|起動・終了・保存の寿命の回帰・境界・失敗時の動作を検査する。|Assert-That、Package、Get-InstallRoot、Assert-Administrator|実装・ビルドに必要|
 |[rust/UPGRADE-1.3.0.md](rust/UPGRADE-1.3.0.md)|1.3.0までの機能別チェック表。全機能完了と限定条件での確認を区別する。|1.3.0への対応作業、機能、性能と整理|説明・参照に必要|
 |[rust/UPSTREAM-1.3.1-pre1-GAPS.md](rust/UPSTREAM-1.3.1-pre1-GAPS.md)|「Meltype 1.2.1〜1.3.1-pre.1のRust版未対応・未確認一覧」の手順・仕様・確認範囲を説明する。|Meltype 1.2.1〜1.3.1-pre.1のRust版未対応・未確認一覧、対象の5リリースと版ごとの不足、未対応の追加設定（31項目）|説明・参照に必要|
-|[rust/Update-Windows.ps1](rust/Update-Windows.ps1)|公開Rust Windows ZIPを取得し、取得元・サイズ・SHA-256・展開先を検査して管理更新へ渡す。|param、Installed-Root、if、Get-Releases|実装・ビルドに必要|
 |[rust/WINDOWS-PACKAGE.md](rust/WINDOWS-PACKAGE.md)|Windows配布の構成、導入・更新・解除・ポータブルと各操作の制限を説明する。|Rust Windows版・配布前確認用、内容、制限|説明・参照に必要|
 |[rust/build-desktop.sh](rust/build-desktop.sh)|`build-desktop` にまとめた処理をRust側のOSホスト・配布経路へ接続する。|build-desktop.sh|実装・ビルドに必要|
 |[rust/build-linux.sh](rust/build-linux.sh)|`build-linux` にまとめた処理をRust側のOSホスト・配布経路へ接続する。|build-linux.sh|実装・ビルドに必要|
-|[rust/build-windows.ps1](rust/build-windows.ps1)|OSウィンドウと表示をRust側のOSホスト・配布経路へ接続する。|param、try|実装・ビルドに必要|
+|[rust/cli/examples/build-shunti.rs](rust/cli/examples/build-shunti.rs)|固定した上流ソースからshunti任意導入パッケージを作る。LinuxはC++ヘルパーを直接コンパイルする。|build_with、windows_build、linux_command|実装・ビルドに必要|
+|[rust/cli/examples/build-windows.rs](rust/cli/examples/build-windows.rs)|Windows向けRustワークスペースとTSF DLLをビルドし、成果物を集める。|command_plan、copy_plan|実装・ビルドに必要|
+|[rust/cli/examples/package-windows.rs](rust/cli/examples/package-windows.rs)|RustのEXE、両ABI DLL/worker、CRT、ライセンスを検査してZIP化する。旧管理ps1は含めない。|inspect、assemble|実装・ビルドに必要|
 |[rust/cli/Cargo.toml](rust/cli/Cargo.toml)|cli crateの依存、OS別機能、実行形式を定義する。|"meltype-cli"、"meltype-rs"|実装・ビルドに必要|
 |[rust/cli/src/main.rs](rust/cli/src/main.rs)|`main` にまとめた処理をRust側のOSホスト・配布経路へ接続する。|Request、main|実装・ビルドに必要|
 |[rust/core/Cargo.toml](rust/core/Cargo.toml)|core crateの依存、OS別機能、実行形式を定義する。|"meltype-core"|実装・ビルドに必要|
@@ -597,10 +594,9 @@ Windowsで cargo test --workspace --locked は239件成功、手動試験2件は
 |[rust/native/tests/windows_converter_smoke.py](rust/native/tests/windows_converter_smoke.py)|OSウィンドウと表示の回帰・境界・失敗時の動作を検査する。|main、probe|回帰・比較に必要|
 |[rust/native/tests/windows_worker_converter_smoke.py](rust/native/tests/windows_worker_converter_smoke.py)|別プロセスworkerの要求・応答の回帰・境界・失敗時の動作を検査する。|configure、call、reconvert|回帰・比較に必要|
 |[rust/native/tests/word_checker_smoke.py](rust/native/tests/word_checker_smoke.py)|`word_checker_smoke` にまとめた処理の回帰・境界・失敗時の動作を検査する。|word、read、handle、type_word|回帰・比較に必要|
-|[rust/package-windows.py](rust/package-windows.py)|RustのEXE、両ABI DLL/worker、CRT、ライセンス、管理スクリプトを検査してZIP化する。|main|実装・ビルドに必要|
 |[rust/settings-app/Cargo.toml](rust/settings-app/Cargo.toml)|settings-app crateの依存、OS別機能、実行形式を定義する。|"meltype-settings"|実装・ビルドに必要|
 |[rust/settings-app/settings-ui.json](rust/settings-app/settings-ui.json)|元版から採取した設定のラベル・説明・型・配置情報。画面のメタデータとして使う。|upstream、fields、enums|実装・ビルドに必要|
-|[rust/settings-app/src/lifecycle.rs](rust/settings-app/src/lifecycle.rs)|初回案内、報告、公開Rust版の更新確認と更新スクリプト起動を扱う。|Lifecycle、rust_release、new、check_updates|実装・ビルドに必要|
+|[rust/settings-app/src/lifecycle.rs](rust/settings-app/src/lifecycle.rs)|初回案内、報告、公開Rust版の更新確認と更新コマンド起動を扱う。|Lifecycle、rust_release、new、check_updates|実装・ビルドに必要|
 |[rust/settings-app/src/main.rs](rust/settings-app/src/main.rs)|eguiの設定・辞書・学習・バックアップ・診断画面と、トレイ常駐の入口。|main、App、BTreeEditor、new|実装・ビルドに必要|
 |[rust/settings-app/src/metadata.rs](rust/settings-app/src/metadata.rs)|`metadata` にまとめた処理を設定画面・トレイ・Windowsサービスへ接続する。|data、fields、field、label|実装・ビルドに必要|
 |[rust/settings-app/src/portable_keyboard.rs](rust/settings-app/src/portable_keyboard.rs)|登録なし入力。低レベルフックでキーをキューへ送り、UI Automationで入力先を検査し、確定をUnicode配送する。|Key、Event、Shared、modifiers|実装・ビルドに必要|
@@ -609,6 +605,8 @@ Windowsで cargo test --workspace --locked は239件成功、手動試験2件は
 |[rust/settings-app/src/tray.rs](rust/settings-app/src/tray.rs)|トレイ表示と操作を設定画面・トレイ・Windowsサービスへ接続する。|Action、Event、Tray、new|実装・ビルドに必要|
 |[rust/settings-app/src/tray_control.rs](rust/settings-app/src/tray_control.rs)|データ保存先ごとの終了イベントとロックで、登録更新前の協調終了を確認する。|Handle、drop、name、StopEvent|実装・ビルドに必要|
 |[rust/settings-app/src/widgets.rs](rust/settings-app/src/widgets.rs)|`widgets` にまとめた処理を設定画面・トレイ・Windowsサービスへ接続する。|wheel_step、toggle|実装・ビルドに必要|
+|[rust/settings-app/src/windows_manage.rs](rust/settings-app/src/windows_manage.rs)|配布ハッシュ検査、版別導入・更新、両ABIの登録解除、検証済みファイルのCleanup、ポータブル起動を行う隠しコマンド。|run_manage、test_package、remove_managed_files|実装・ビルドに必要|
+|[rust/settings-app/src/windows_update.rs](rust/settings-app/src/windows_update.rs)|公開Rust Windows ZIPを取得し、取得元・サイズ・SHA-256・展開先を検査して管理更新へ渡す隠しコマンド。|select_release、expand_checked、run_update|実装・ビルドに必要|
 |[rust/settings-app/src/windows_services.rs](rust/settings-app/src/windows_services.rs)|OSウィンドウと表示を設定画面・トレイ・Windowsサービスへ接続する。|tray_guid、Sink、Hotkey、choose|実装・ビルドに必要|
 |[rust/tip-worker/Cargo.toml](rust/tip-worker/Cargo.toml)|tip-worker crateの依存、OS別機能、実行形式を定義する。|"meltype-tip-worker"|実装・ビルドに必要|
 |[rust/tip-worker/src/main.rs](rust/tip-worker/src/main.rs)|Windows TSF用の別プロセスworker入口。フレーム付き通信でCoreセッションを処理する。|serve、main|実装・ビルドに必要|
@@ -1308,7 +1306,7 @@ Windowsで cargo test --workspace --locked は239件成功、手動試験2件は
 |[chromeos/.gitignore](chromeos/.gitignore)|再生成するwasm-bindgenのpkg/を追跡から除外する。|宣言・設定・文書|ChromeOSホスト・共有Core・回帰/配布に必要|
 |[chromeos/README.md](chromeos/README.md)|2023年の廃止予定と現在のAPI定義、必要ツール、拡張の導入、接続済み機能と実機未確認の制約を説明する。|宣言・設定・文書|ChromeOSホスト・共有Core・回帰/配布に必要|
 |[chromeos/background.mjs](chromeos/background.mjs)|MV3 Service Workerの入口。IME listenerを同期登録し、WASMとlocal storageの初期化、設定画面の許可された要求、周辺文を接続する。|宣言・設定・文書|ChromeOSホスト・共有Core・回帰/配布に必要|
-|[chromeos/build.py](chromeos/build.py)|Rust/WASMビルド、版を固定したバインディング生成、全Node試験、依存ライセンス本文・SHA256・ZIP作成を行う。|run, main|ChromeOSホスト・共有Core・回帰/配布に必要|
+|[rust/cli/examples/chromeos-build.rs](rust/cli/examples/chromeos-build.rs)|Rust/WASMビルド、版を固定したバインディング生成、全Node試験、依存ライセンス本文・SHA256・ZIP作成を行う。|run, main|ChromeOSホスト・共有Core・回帰/配布に必要|
 |[chromeos/controller.mjs](chromeos/controller.mjs)|IMEの非同期キーを直列化し、フォーカス世代を検査してCore結果をcommit/composition/候補APIへ配送。一度だけのackと学習保存を管理する。|ImeController|ChromeOSホスト・共有Core・回帰/配布に必要|
 |[chromeos/keys.mjs](chromeos/keys.mjs)|DOMの物理codeとUnicode keyを既存Coreの仮想キー・修飾ビットへ変換する。OEM/JIS対応付けを含むがJIS実機確認は別。|translateKey|ChromeOSホスト・共有Core・回帰/配布に必要|
 |[chromeos/manifest.json](chromeos/manifest.json)|ChromeOSのinputとstorage権限、単一レイアウトのIME、MV3 worker、WASM専用CSPと設定画面を宣言する。|宣言・設定・文書|ChromeOSホスト・共有Core・回帰/配布に必要|
