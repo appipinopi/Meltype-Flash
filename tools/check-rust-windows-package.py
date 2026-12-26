@@ -92,9 +92,13 @@ def pe(path):
 
 def inspect(root):
     errors, binaries = [], {}
-    for name in [*REQUIRED, 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'README-Windows.md', 'Manage-Windows.ps1', 'Start-Portable.ps1', 'Update-Windows.ps1']:
+    for name in [*REQUIRED, 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'README-Windows.md']:
         if not (root/name).is_file():
             errors.append('missing required file: ' + name)
+    # 導入・更新・ポータブル起動は設定アプリの隠しコマンドになった。
+    for name in ['Manage-Windows.ps1', 'Start-Portable.ps1', 'Update-Windows.ps1']:
+        if (root/name).exists():
+            errors.append('legacy management script must not be packaged: ' + name)
     queue = [(name, arch) for name, arch in REQUIRED.items() if (root/name).is_file()]
     while queue:
         name, arch = queue.pop(0)

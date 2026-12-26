@@ -39,8 +39,25 @@ public static class InstalledImeProbe {
 }
 # The flash registration is independent. This exercise never replaces upstream keys.
 $packageRoot = (Resolve-Path -LiteralPath $Package).Path
-& (Join-Path $packageRoot 'Manage-Windows.ps1') -Action Inspect -Package $packageRoot
-if (-not $?) { throw 'Invalid package' }
+# 導入・登録解除の本体は設定アプリの隠しコマンド。GUI サブシステムのため
+# Start-Process -Wait で終了を待ち、出力は一時ファイル経由で受け取る。
+function Invoke-Manager([string[]]$Arguments) {
+    $stdoutPath = Join-Path ([IO.Path]::GetTempPath()) ('meltype-manage-' + [Guid]::NewGuid().ToString('N') + '.out')
+    $stderrPath = Join-Path ([IO.Path]::GetTempPath()) ('meltype-manage-' + [Guid]::NewGuid().ToString('N') + '.err')
+    try {
+        $exe = Join-Path $packageRoot 'meltype-flash.exe'
+        $process = Start-Process -FilePath $exe -ArgumentList $Arguments -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+        foreach ($path in @($stdoutPath, $stderrPath)) {
+            if (Test-Path -LiteralPath $path) {
+                Get-Content -LiteralPath $path -Encoding UTF8 | ForEach-Object { Write-Host $_ }
+            }
+        }
+        return $process.ExitCode
+    } finally {
+        Remove-Item -LiteralPath $stdoutPath, $stderrPath -Force -ErrorAction SilentlyContinue
+    }
+}
+if ((Invoke-Manager @('--manage-windows','Inspect','--package',('"' + $packageRoot + '"'))) -ne 0) { throw 'Invalid package' }
 function Server([string]$Id, [Microsoft.Win32.RegistryView]$View) {
     $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine,$View)
     try {
@@ -64,7 +81,6 @@ $upstreamClsid = '{417D801B-A9BD-4C26-BD16-356A825A6998}'
 $before = @($views | ForEach-Object { Server $upstreamClsid $_ })
 New-Item -ItemType Directory -Path $ReportDirectory -ErrorAction Stop | Out-Null
 $report = (Resolve-Path -LiteralPath $ReportDirectory).Path
-$manager = Join-Path $packageRoot 'Manage-Windows.ps1'
 $attempted=$false; $passed=$false; $unregistered=$false; $upstreamPreserved=$false
 try {
     $attempted=$true
@@ -78,8 +94,7 @@ try {
 } finally {
     try {
         if ($attempted) {
-            & $manager -Action Uninstall -SkipCurrentUserStartup
-            if (-not $?) { throw 'Flash test uninstallation failed' }
+            if ((Invoke-Manager @('--manage-windows','Uninstall','--package',('"' + $packageRoot + '"'),'--skip-current-user-startup')) -ne 0) { throw 'Flash test uninstallation failed' }
         }
         $remaining=@($views | ForEach-Object { Server $clsid $_ } | Where-Object { $_ })
         $unregistered=$remaining.Count -eq 0

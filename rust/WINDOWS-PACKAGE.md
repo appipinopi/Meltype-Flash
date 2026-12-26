@@ -27,7 +27,7 @@ Windowsの入力欄に直接入力するRust版IMEと、登録不要のポータ
 - `meltype-flash.exe`：設定画面・管理トレイ。
 - `MeltypeTip.dll` と `meltype-tip-worker.exe`：Windows TSF用IME。64bit用と32bitアプリ用を同梱します。
 - `meltype-rs.exe`：共通Coreを確認するCLI。
-- 管理・更新・ポータブル起動のスクリプト、辞書・ライセンス・チェックサム。
+- 管理・更新・ポータブル起動は設定アプリの隠しコマンド（`--manage-windows` / `--update-windows` / `--start-portable`）。辞書・ライセンス・チェックサム。
 
 TSF向けZenzai接続は既定オフの試験実装です。使う場合は自分でモデルとllama-serverを用意します。配布物には同梱しません。実モデルの精度・速度と通常アプリでの入力確認は未実施です。[設定と制限](UPGRADE-1.4.0.md#windowsのzenzai)を参照してください。
 
@@ -46,7 +46,7 @@ Windows ARM64向けのネイティブ配布を案内するものではありま�
 <a id="インストール"></a>
 <h2><img src="../assets/branding/readme/windows/headings/4f36b3b314d8.svg" alt="インストール" width="1000"></h2>
 
-インストールすると、スタートメニューとWinキーのアプリ一覧に「Meltype-FLASH」が登録されます。ZIPを展開して使う場合は、`rust/Start-Portable.ps1 -InstallShortcut` でスタートメニューへ登録してから起動できます。
+インストールすると、スタートメニューとWinキーのアプリ一覧に「Meltype-FLASH」が登録されます。ZIPを展開して使う場合は、展開先で `.\meltype-flash.exe --start-portable --install-shortcut` を実行するとスタートメニューへ登録してから起動できます。
 
 <a id="セットアップ版"></a>
 <h3><img src="../assets/branding/readme/windows/headings/f361bd6b29a2.svg" alt="セットアップ版" width="1000"></h3>
@@ -64,12 +64,14 @@ Windows ARM64向けのネイティブ配布を案内するものではありま�
 管理者PowerShellで、そのフォルダーから実行します。
 
 ```powershell
-.\Manage-Windows.ps1 -Action Inspect
-.\Manage-Windows.ps1 -Action Install
+.\meltype-flash.exe --manage-windows Inspect | Out-Host
+.\meltype-flash.exe --manage-windows Install | Out-Host
 ```
 
-既存導入の更新は新しい配布フォルダーから `-Action Update`。使用中のDLLと旧バージョンのファイルは保持します。
-本家のCOM登録を置き換えるための `-ReplaceExisting` を通常のFlash導入で指定する必要はありません。
+設定アプリはGUIサブシステムのため、PowerShellでは `| Out-Host` を付けると終了まで待ち、結果と終了コード（`$LASTEXITCODE`）を確認できます。
+
+既存導入の更新は新しい配布フォルダーから `--manage-windows Update | Out-Host`。使用中のDLLと旧バージョンのファイルは保持します。
+別の場所に登録されたFlashを置き換えるための `--replace-existing` を通常のFlash導入で指定する必要はありません。
 
 <a id="登録不要で試す"></a>
 <h3><img src="../assets/branding/readme/windows/headings/c0cbccf1a1d5.svg" alt="登録不要で試す" width="1000"></h3>
@@ -77,9 +79,11 @@ Windows ARM64向けのネイティブ配布を案内するものではありま�
 同じ`Meltype-flash-Windows-x64.zip`を全体展開し、PowerShellから次を使います。
 
 ```powershell
-.\Start-Portable.ps1
+.\meltype-flash.exe --start-portable
+# 管理トレイも起動する場合
+.\meltype-flash.exe --start-portable --tray
 # 設定画面だけを確認する場合
-.\Start-Portable.ps1 -SettingsOnly
+.\meltype-flash.exe --start-portable --settings-only
 ```
 
 登録不要のバッファ入力です。OS側のIMEは英数入力へ切り替え、ほかの日本語入力と同時に処理しない状態で試してください。
@@ -141,8 +145,8 @@ TSF版とポータブル入力では対応する入力欄が異なります。�
 <details>
 <summary>更新したい</summary>
 
-セットアップ版は新しいセットアップの案内に従います。管理ZIP版は新しいZIPから `Manage-Windows.ps1 -Action Update` を実行します。
-更新スクリプトがある管理導入では `Update-Windows.ps1 -Action Check` で確認し、Stage / Applyは [管理・検証記録](WINDOWS-DEVELOPMENT.md) の対象条件を確認して使ってください。
+セットアップ版は新しいセットアップの案内に従います。管理ZIP版は新しいZIPから `.\meltype-flash.exe --manage-windows Update | Out-Host` を実行します。
+管理導入では `.\meltype-flash.exe --update-windows Check | Out-Host` で確認し、Stage / Applyは [管理・検証記録](WINDOWS-DEVELOPMENT.md) の対象条件を確認して使ってください。
 ポータブル版は必要な `data` を保存してから、新しい配布を別フォルダーへ展開します。
 
 </details>
@@ -155,10 +159,10 @@ TSF版とポータブル入力では対応する入力欄が異なります。�
 管理ZIP版は管理者PowerShellで導入に使った管理一式から実行します。
 
 ```powershell
-.\Manage-Windows.ps1 -Action Uninstall
+.\meltype-flash.exe --manage-windows Uninstall | Out-Host
 ```
 
-使用中のDLLなど、削除できない旧ファイルが残る場合は、関連アプリを閉じてから管理スクリプトのCleanupを使います。
+使用中のDLLなど、削除できない旧ファイルが残る場合は、関連アプリを閉じてから `.\meltype-flash.exe --manage-windows Cleanup | Out-Host` を使います。
 ポータブル版は終了後、展開フォルダーを削除します。個人データの扱いは導入形式で異なるため、必要な設定・辞書を先に保存してください。
 
 ## 任意導入のAI変換
@@ -177,7 +181,7 @@ Rust 1.88以上とMSVC Build Toolsが必要です。リポジトリのルート�
 ```powershell
 cargo test -p meltype-core --locked
 cargo run -p meltype-settings
-.\rust\build-windows.ps1 -WithTip
+cargo run --locked -p meltype-cli --example build-windows -- --with-tip
 ```
 
 ソースから起動する設定アプリは `meltype-flash.exe` です。登録・更新・起動設定・COM検証の詳細は [Windows管理・検証記録](WINDOWS-DEVELOPMENT.md)、実装差分は [移行記録](MIGRATION.md) を参照してください。

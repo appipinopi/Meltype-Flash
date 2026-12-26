@@ -4,7 +4,7 @@
 #
 # Meltype の Linux 版 (IBus・fcitx5) を組み立てる。できたものは linux/build/Meltype-linux/ に置く。
 #   linux/build.sh
-# 先に Mozc の変換ヘルパーを native/mozc/build-mozc-helper.sh でビルドしておく (native/mozc/bin/linux/)。
+# 先に Mozc の変換ヘルパーを cargo run --locked -p meltype-cli --example build-mozc-helper でビルドしておく (native/mozc/bin/linux/)。
 # 必要なもの: .NET 10 SDK、clang (NativeAOT のリンクに使う)、zlib (zlib1g-dev)
 # fcitx5 のアドオンは、cmake と fcitx5 の開発用のパッケージ (fcitx5-modules-dev) があればビルドする (無ければ IBus だけ)。
 set -euo pipefail
@@ -19,7 +19,7 @@ case "$(uname -m)" in
     *) echo "対応していない CPU です: $(uname -m)" >&2; exit 1 ;;
 esac
 if [[ ! -x "$mozc/meltype_mozc_helper" ]]; then
-    echo "Mozc の変換ヘルパーがありません。先に native/mozc/build-mozc-helper.sh を実行してください。" >&2
+    echo "Mozc の変換ヘルパーがありません。先に cargo run --locked -p meltype-cli --example build-mozc-helper を実行してください。" >&2
     exit 1
 fi
 

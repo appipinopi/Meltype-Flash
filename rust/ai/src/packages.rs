@@ -309,12 +309,9 @@ fn installed_result(target: &Path, shunti: bool, os: Os) -> io::Result<Value> {
                 "DATA_SOURCES.md",
                 "UPSTREAM.txt",
             ],
-            Os::Linux => &[
-                "shunti-helper",
-                "libshunti.so",
-                "kkc_lex.bin",
-                "kkc_model.bin",
-            ],
+            // Linux も Windows / macOS と同じく、コンパイル済みヘルパー 1 つ。
+            // 旧配布の libshunti.so は必須にしない (既存環境はそのまま使える)。
+            Os::Linux => &["shunti-helper", "kkc_lex.bin", "kkc_model.bin"],
             Os::Macos => &[],
         };
         if required.iter().any(|name| !files.contains_key(*name)) {
@@ -1487,11 +1484,10 @@ mod tests {
     #[test]
     fn linux_shunti_flat_install_and_reuse() {
         let root = tempfile::tempdir().unwrap();
-        let names = ["shunti-helper", "libshunti.so"];
+        let names = ["shunti-helper"];
         let receipt = shunti_runtime_receipt(&names, false);
         let archive = tar_gz_bytes(&[
             ("shunti-helper", b"fixture", None),
-            ("libshunti.so", b"fixture", None),
             ("runtime-receipt.json", &receipt, None),
         ]);
         let name = "Meltype-flash-Shunti-Linux-x64.tar.gz";

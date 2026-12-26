@@ -20,10 +20,23 @@ cargo build --release --locked -p meltype-mac-register
 
 The Rust desktop build includes both tools as
 `Meltype.app/Contents/MacOS/MeltypeRegisterInputSource` and
-`Meltype.app/Contents/MacOS/MeltypeSelectInputSource`. `mac/install.sh` prefers
+`Meltype.app/Contents/MacOS/MeltypeSelectInputSource`. The installer (`--install`) prefers
 the bundled selector. Legacy packages keep their Swift fallback. The Rust path
 builds only the `MeltypeIME` Swift product, so the former Swift registration
 executable is not part of that package.
+
+The registration helper also carries the distributed-package installer that
+used to be `mac/install.sh` / `install-app.sh` / `start-input-method.sh`:
+
+```sh
+MeltypeRegisterInputSource --install [package-dir]        # install into ~/Library/Input Methods, register, start, select
+MeltypeRegisterInputSource --install-app <src.app> <dst.app>  # verified swap with rollback
+MeltypeRegisterInputSource --start-input-method <Meltype.app> # launchd GUI-session start with retries
+```
+
+`Install Meltype.command` in the mac zip is a thin shim that runs `--install`.
+External tools (`ditto`, `codesign`, `xattr`, `lsregister`, `launchctl`,
+`pgrep`) are invoked with the same arguments as the former scripts.
 
 Platform operations use Foundation and Carbon directly from Rust. UTF-16 string
 construction preserves leading BOM/NUL/supplementary characters. Carbon lists
@@ -34,8 +47,11 @@ Validation separates its scope:
 
 - Six portable control tests cover registration errors, absent bundle IDs, retry
   boundaries, best-effort refresh errors, duplicate selectable sources,
-  read-back mismatch and cleanup. Two macOS SDK tests exercise real Foundation
-  child processes (true/false/missing executables) and string construction.
+  read-back mismatch and cleanup. Eight more portable tests cover the
+  installer swap/rollback, launchd start retries and the full `--install`
+  sequence with a fake command runner. Two macOS SDK tests exercise real
+  Foundation child processes (true/false/missing executables) and string
+  construction. Real-macOS installation is not covered by these tests.
 - `mac/test/register-helper/run.sh` compares the actual Rust CLI with the former
   Swift helper for four missing-path cases and extra-argument handling. These
   paths never reach Carbon or agent restart. Direct dynamic-library dependencies

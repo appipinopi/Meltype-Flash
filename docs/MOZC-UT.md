@@ -70,7 +70,7 @@ ls -lh mozcdic-ut.txt
 Mozc-UT の辞書を扱うときは Python 3.10 以降を使います (`PYTHON` で場所を指定できます)。
 
 ```bash
-MELTYPE_UT_DICTIONARY=~/mozcdic-ut.txt native/mozc/build-mozc-helper.sh
+MELTYPE_UT_DICTIONARY=~/mozcdic-ut.txt cargo run --locked -p meltype-cli --example build-mozc-helper
 ```
 
 `native/mozc/bin/linux/meltype_mozc_helper` が、Mozc-UT の辞書入りになります。
@@ -113,7 +113,7 @@ Windows では Meltype から打って、同じ語が候補に出るかで確か
 環境変数を指定せずに、もう一度ビルドします。
 
 ```bash
-native/mozc/build-mozc-helper.sh
+cargo run --locked -p meltype-cli --example build-mozc-helper
 ```
 
 ```powershell

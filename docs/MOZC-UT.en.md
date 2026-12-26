@@ -70,7 +70,7 @@ The requirements are the same as for a normal build (see `native/mozc/README.md`
 Handling a UT dictionary needs Python 3.10 or later (`PYTHON` selects the interpreter).
 
 ```bash
-MELTYPE_UT_DICTIONARY=~/mozcdic-ut.txt native/mozc/build-mozc-helper.sh
+MELTYPE_UT_DICTIONARY=~/mozcdic-ut.txt cargo run --locked -p meltype-cli --example build-mozc-helper
 ```
 
 `native/mozc/bin/linux/meltype_mozc_helper` now contains the UT dictionary.
@@ -113,7 +113,7 @@ On Windows, type the same reading in Meltype and check that the candidate appear
 Rebuild without the environment variable.
 
 ```bash
-native/mozc/build-mozc-helper.sh
+cargo run --locked -p meltype-cli --example build-mozc-helper
 ```
 
 ```powershell

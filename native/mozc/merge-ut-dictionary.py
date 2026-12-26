@@ -409,7 +409,7 @@ def restore_dictionary(mozc_src: Path, target: Path) -> bool:
     if not (root / ".git").exists():
         raise MergeError(
             f"Mozc の git リポジトリが見つかりません: {root}\n"
-            "build-mozc-helper.sh / Build-MozcHelper.ps1 で取得した Mozc を指定してください。"
+            "build-mozc-helper example / Build-MozcHelper.ps1 で取得した Mozc を指定してください。"
         )
     tracked = run_git(root, "ls-files", "--error-unmatch", "--", relative)
     if tracked.returncode != 0:

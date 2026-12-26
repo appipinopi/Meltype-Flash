@@ -6,7 +6,7 @@
 |---|---|
 |`Meltype-flash-Windows-x64.zip`|Windows x64向け。64bit・32bitアプリ用IME、設定画面、登録・ポータブル試用スクリプトを同梱。[導入手順](WINDOWS-PACKAGE.md)|
 |`Meltype-flash-Windows-x64-setup.exe`|Windows x64用セットアップ。管理者権限でIMEを導入。[導入手順](WINDOWS-PACKAGE.md)|
-|`Meltype-flash-Linux-x64.tar.gz`|Linux x64向け。展開先の`Meltype-flash-linux`で`bash install.sh`を実行。[導入手順](../linux/README.md)|
+|`Meltype-flash-Linux-x64.tar.gz`|Linux x64向け。展開先の`Meltype-flash-linux`で`sudo ./meltype-flash --ibus-install --system`を実行。[導入手順](../linux/README.md)|
 |`Meltype-flash-Linux-x64.deb`|Ubuntu 24.04以降のx64向け。`sudo apt install ./Meltype-flash-Linux-x64.deb`で導入。[導入手順](../linux/README.md)|
 |`Meltype-flash-Linux-x64.rpm`|glibc 2.39以降のRPM系Linux x64向け。`sudo dnf install ./Meltype-flash-Linux-x64.rpm`で導入。[導入手順](../linux/README.md)|
 |`Meltype-flash-macOS-arm64.zip`|Apple Silicon Mac向け。[導入手順](../mac/README.md)|

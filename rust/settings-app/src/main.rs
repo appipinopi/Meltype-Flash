@@ -13,6 +13,8 @@ mod dialogs;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod discord;
 mod i18n;
+#[cfg(target_os = "linux")]
+mod ibus_install;
 mod lifecycle;
 #[cfg(target_os = "linux")]
 mod linux_update;
@@ -32,10 +34,19 @@ mod tray;
 #[cfg(windows)]
 mod tray_control;
 mod widgets;
+mod windows_manage;
 #[cfg(windows)]
 mod windows_services;
+mod windows_update;
 
 fn main() -> eframe::Result {
+    // Windows の導入・更新・ポータブル起動は GUI の前に処理する。
+    #[cfg(windows)]
+    if let Some(code) =
+        windows_manage::command_line(&std::env::args_os().skip(1).collect::<Vec<_>>())
+    {
+        std::process::exit(code);
+    }
     #[cfg(windows)]
     if let Some(code) = startup::command_line(&std::env::args_os().skip(1).collect::<Vec<_>>()) {
         std::process::exit(code);
@@ -45,6 +56,17 @@ fn main() -> eframe::Result {
     #[cfg(target_os = "linux")]
     {
         let args: Vec<String> = std::env::args().skip(1).collect();
+        // 配布フォルダーからのIBus導入・削除。設定画面は出さない。
+        if args.first().is_some_and(|arg| arg == "--ibus-install") {
+            match ibus_install::run(&args[1..]) {
+                Ok(message) => print!("{message}"),
+                Err(error) => {
+                    eprintln!("{error}");
+                    std::process::exit(1);
+                }
+            }
+            return Ok(());
+        }
         if args
             .first()
             .is_some_and(|arg| arg == linux_update::BACKGROUND_ARG)
@@ -78,7 +100,9 @@ fn main() -> eframe::Result {
     #[cfg(windows)]
     let _now_playing = now_playing::NowPlaying::start(Store::new(Store::default_directory()));
     let resident = cfg!(windows)
-        && std::env::args().any(|a| matches!(a.as_str(), "--tray" | "--portable-keyboard"));
+        && (std::env::args().any(|a| matches!(a.as_str(), "--tray" | "--portable-keyboard"))
+            || windows_manage::portable_state().keyboard
+            || windows_manage::portable_state().tray);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_icon(branding::icon())
@@ -229,7 +253,9 @@ impl App {
         {
             let mut app = Self::with_store(store.clone());
             app.resident = true;
-            if std::env::args().any(|a| a == "--portable-keyboard") {
+            if std::env::args().any(|a| a == "--portable-keyboard")
+                || crate::windows_manage::portable_state().keyboard
+            {
                 if let Err(error) = store.change_settings(|s| s.set("Mode", json!("Keyboard"))) {
                     app.status = error.to_string();
                     return app;
@@ -328,7 +354,9 @@ impl App {
             help: "Meltype-FLASH を有効にする".into(),
             #[cfg(windows)]
             resident: std::env::args()
-                .any(|a| matches!(a.as_str(), "--tray" | "--portable-keyboard")),
+                .any(|a| matches!(a.as_str(), "--tray" | "--portable-keyboard"))
+                || crate::windows_manage::portable_state().keyboard
+                || crate::windows_manage::portable_state().tray,
             #[cfg(windows)]
             keyboard: None,
             #[cfg(windows)]
@@ -2887,7 +2915,7 @@ impl eframe::App for App {
         if self.uninstall_prompt {
             egui::Window::new("アンインストール").open(&mut self.uninstall_prompt).collapsible(false).show(ctx, |ui| {
                 ui.label("Rust版の配布フォルダーで次のコマンドを実行してください。");
-                ui.monospace(".\\Manage-Windows.ps1 -Action Uninstall");
+                ui.monospace(".\\meltype-flash.exe --manage-windows Uninstall | Out-Host");
                 ui.label("Windows の管理者確認後に IME の登録を解除します。利用者データは保持します。");
             });
         }

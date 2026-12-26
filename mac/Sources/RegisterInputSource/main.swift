@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Yukishiro
 //
 // Meltype.app を「有効な入力ソース」として macOS に登録し直し、入力メニューの表示も作り直す、小さな道具 (#134)。
-// install.sh / build.sh が Meltype.app を入れ替えたあとに呼ぶ。
+// インストーラー / mac-build が Meltype.app を入れ替えたあとに呼ぶ。
 //   RegisterInputSource [Meltype.app のパス]   (省略したときは、この道具が入っている Meltype.app)
 //
 // 更新のたびに入力ソースから消える問題の対策。~/Library/Input Methods/Meltype.app を入れ替えるとき、
@@ -18,7 +18,7 @@
 // macOS がすぐ起動し直すので、こちらもログアウトは要らない。
 //
 // IME の本体とは別の実行ファイルにしてある。本体を引数で呼び分ける形にすると、引数を知らない古い
-// 本体に当てたときに IME として起動したままになり、install.sh がそこで止まってしまう。
+// 本体に当てたときに IME として起動したままになり、インストーラーがそこで止まってしまう。
 import Carbon
 import Foundation
 

@@ -7,8 +7,8 @@ from pathlib import Path
 UPSTREAM_WORKFLOWS = ('build.yml', 'mac.yml', 'linux.yml', 'winget.yml', 'dotnet-update.yml', 'web.yml', 'ime-tests.yml')
 REQUIRED = (
     'README.md', '.gitattributes', 'Cargo.toml', 'rust/settings-app/Cargo.toml',
-    'rust/native/src/tsf/identity.rs', 'rust/Manage-Windows.ps1', 'rust/core/src/storage.rs',
-    '.github/workflows/rust-release.yml', 'rust/build-windows.ps1',
+    'rust/native/src/tsf/identity.rs', 'rust/settings-app/src/windows_manage.rs', 'rust/core/src/storage.rs',
+    '.github/workflows/rust-release.yml', 'rust/cli/examples/build-windows.rs',
     '.github/workflows/web.yml',
     *('docs/ci-legacy/'+name for name in UPSTREAM_WORKFLOWS if name != 'web.yml'),
 )
@@ -33,10 +33,10 @@ def inspect(root):
         require(any(binary.get('name')=='meltype-flash' for binary in settings.get('bin', [])), 'Settings executable must remain meltype-flash')
     except (tomllib.TOMLDecodeError, KeyError) as error: errors.append('Invalid Rust product manifest: '+str(error))
     require('0xc540baf6_88b1_5b30_b524_2c8702b034fc' in files['rust/native/src/tsf/identity.rs'], 'Flash must keep its independent COM service ID')
-    require("$clsid = '{C540BAF6-88B1-5B30-B524-2C8702B034FC}'" in files['rust/Manage-Windows.ps1'], 'Flash installer must not target upstream C# registration')
+    require('"{C540BAF6-88B1-5B30-B524-2C8702B034FC}"' in files['rust/settings-app/src/windows_manage.rs'], 'Flash installer must not target upstream C# registration')
     require('.join("Meltype-flash")' in files['rust/core/src/storage.rs'], 'Flash default user data directory must stay independent')
-    build=files['rust/build-windows.ps1']
-    require('cargo build' in build and '-RustCore' in build and 'dotnet publish' not in build, 'Windows Flash build must use Rust/TSF')
+    build=files['rust/cli/examples/build-windows.rs']
+    require('cargo' in build and '"build"' in build and '-RustCore' in build and 'dotnet publish' not in build, 'Windows Flash build must use Rust/TSF')
     release=files['.github/workflows/rust-release.yml']
     require('  workflow_dispatch:' in release and not re.search(r'^  push:', release, re.M), 'Flash publication must be explicit, never an upstream-sync/push side effect')
     require('flash-v' in release and 'refs/heads/rust' in release, 'Flash releases must use Flash tags from the product branch')

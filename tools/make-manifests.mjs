@@ -113,9 +113,9 @@ ManifestVersion: 1.6.0
 }
 
 // --- Homebrew Cask (このリポジトリを URL 指定の tap として使う) ---
-// input_method で ~/Library/Input Methods/Meltype.app に入れ、postflight で mac/install.sh と同じこと
+// input_method で ~/Library/Input Methods/Meltype.app に入れ、postflight でインストーラーと同じこと
 // (隔離属性を外す・入力ソースに登録・LaunchServices に登録・GUI のセッションで起動) をする。
-// start-input-method.sh は zip の中 (Meltype-mac/) のものを使う (Homebrew は Meltype.app だけを動かし、ほかは staged_path に残す)。
+// 起動は Meltype.app 内の Rust ヘルパー (--start-input-method) が行う。
 if (macZip) {
   const macName = path.basename(macZip);
   write('homebrew/Casks/meltype.rb', `cask "meltype" do
@@ -139,7 +139,7 @@ if (macZip) {
 
   postflight do
     app = "#{Dir.home}/Library/Input Methods/Meltype.app"
-    # 署名が自分用 (ad hoc) の版もあるので、隔離属性を外さないと macOS が起動させない (install.sh と同じ)
+    # 署名が自分用 (ad hoc) の版もあるので、隔離属性を外さないと macOS が起動させない (インストーラーと同じ)
     system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", app], must_succeed: false
     # 入力ソースに登録する (#21、#134)
     system_command "#{app}/Contents/MacOS/Meltype", args: ["--register-input-source"], must_succeed: false
@@ -147,7 +147,7 @@ if (macZip) {
     system_command register, args: [app], must_succeed: false if File.executable?(register)
     system_command "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
                    args: ["-f", app], must_succeed: false
-    system_command "/bin/bash", args: ["#{staged_path}/Meltype-mac/start-input-method.sh", app], must_succeed: false
+    system_command "#{app}/Contents/MacOS/MeltypeRegisterInputSource", args: ["--start-input-method", app], must_succeed: false if File.executable?("#{app}/Contents/MacOS/MeltypeRegisterInputSource")
   end
 
   uninstall launchctl: "io.github.yksr-melt.Meltype.manual",
