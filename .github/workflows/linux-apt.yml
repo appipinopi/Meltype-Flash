@@ -25,6 +25,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: rust
+      - uses: dtolnay/rust-toolchain@stable
       - run: sudo apt-get update && sudo apt-get install -y apt-utils gnupg
       - name: 公開版を照合してAPTカタログへ署名
         env:
@@ -35,7 +36,7 @@ jobs:
           export GNUPGHOME="$RUNNER_TEMP/apt-signing"
           install -d -m 700 "$GNUPGHOME"
           printf '%s' "$SIGNING_KEY" | gpg --batch --import
-          python3 tools/publish-linux-apt.py "$TAG" site
+          cargo run --locked -p meltype-cli --example publish-linux-apt -- "$TAG" site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
