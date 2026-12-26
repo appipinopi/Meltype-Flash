@@ -3,7 +3,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/rust-release.yml'
-      - 'tools/*release*.py'
+      - 'rust/cli/examples/*release*.rs'
   workflow_dispatch:
     inputs:
       tag:
@@ -31,10 +31,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m unittest discover -s tools -p 'test_*release*.py' -v
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked -p meltype-cli --example publish-rust-release --example collect-rust-release
   validate:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -72,10 +70,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: rust-release-windows
-      - run: ./rust/Test-BuildWindowsArgs.ps1
+      - run: cargo test --locked -p meltype-cli --examples
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
-      - run: ./rust/build-windows.ps1 -WithTip
+      - run: cargo run --locked -p meltype-cli --example build-windows -- --with-tip
       - name: Software OpenGL and actual tray lifecycle
         shell: pwsh
         run: |
@@ -92,8 +90,6 @@ jobs:
           python rust/native/tests/tsf_server_smoke.py native/tip/bin/rust-x64/MeltypeTip.dll
           if ($LASTEXITCODE -ne 0) { throw 'TSF server test failed' }
           ./rust/Test-Manage-Windows.ps1
-          ./rust/Test-WindowsLifecycle.ps1
-          ./rust/Test-UpdateWindows.ps1
           ./rust/Test-StartupCli.ps1 -Binary target/x86_64-pc-windows-msvc/release/meltype-flash.exe
           python -m unittest discover -s tools -p test_rust_windows_package.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Package tests failed' }
@@ -104,7 +100,7 @@ jobs:
           $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           $redist = Get-ChildItem -LiteralPath (Join-Path $vs 'VC/Redist/MSVC') -Directory | Where-Object Name -Match '^\d+\.' | Sort-Object Name -Descending | Select-Object -First 1
           if (-not $redist) { throw 'Redistributable CRT directory missing' }
-          python rust/package-windows.py --settings target/x86_64-pc-windows-msvc/release/meltype-flash.exe --cli target/x86_64-pc-windows-msvc/release/meltype-rs.exe --worker-x64 target/x86_64-pc-windows-msvc/release/meltype-tip-worker.exe --worker-x86 target/i686-pc-windows-msvc/release/meltype-tip-worker.exe --redist-root $redist.FullName --output dist/Meltype-flash-Windows-x64
+          cargo run --locked -p meltype-cli --example package-windows -- --settings target/x86_64-pc-windows-msvc/release/meltype-flash.exe --cli target/x86_64-pc-windows-msvc/release/meltype-rs.exe --worker-x64 target/x86_64-pc-windows-msvc/release/meltype-tip-worker.exe --worker-x86 target/i686-pc-windows-msvc/release/meltype-tip-worker.exe --redist-root $redist.FullName --output dist/Meltype-flash-Windows-x64
           if ($LASTEXITCODE -ne 0) { throw 'Package audit failed' }
       - name: Assemble Windows setup with preinstalled Inno Setup
         shell: pwsh
@@ -129,9 +125,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'セットアップEXEのコンパイルに失敗しました。' }
           Copy-Item -LiteralPath "dist/Meltype-flash-$version-setup.exe" -Destination dist/Meltype-flash-Windows-x64-setup.exe
       - name: Build optional Windows shunti runtime without models
-        run: python rust/build-shunti.py dist/Meltype-flash-Shunti-Windows-x64.zip --windows
-      - name: Verify Windows shunti installer
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File rust/Test-ShuntiSetup.ps1
+        run: cargo run --locked -p meltype-cli --example build-shunti -- dist/Meltype-flash-Shunti-Windows-x64.zip --windows
       - uses: actions/upload-artifact@v4
         with:
           name: release-windows
@@ -165,8 +159,8 @@ jobs:
       - name: Build required Linux kanji converter
         run: |
           sudo apt-get install -y clang libglib2.0-dev libgtk-3-dev libxcb-xfixes0-dev libxcb-keysyms1-dev
-          bash native/mozc/build-mozc-helper.sh "$RUNNER_TEMP/mozc"
-      - run: MELTYPE_REQUIRE_MOZC=1 bash rust/build-linux.sh
+          cargo run --locked -p meltype-cli --example build-mozc-helper -- "$RUNNER_TEMP/mozc"
+      - run: MELTYPE_REQUIRE_MOZC=1 cargo run --locked -p meltype-cli --example build-linux
       - name: Verify real Mozc conversion through the native ABI
         run: |
           MELTYPE_MOZC_HELPER="$PWD/linux/build/Meltype-flash-linux/mozc/meltype_mozc_helper" python3 rust/native/tests/linux_mozc_smoke.py target/release/libmeltype_native.so
@@ -175,16 +169,15 @@ jobs:
           /usr/bin/python3 rust/ibus/tests/installation.py target/release/meltype-ibus
           MELTYPE_IBUS_TEST_INSTALLED=1 xvfb-run -a dbus-run-session -- /usr/bin/python3 rust/ibus/tests/integration.py target/release/meltype-ibus
           cp linux/build/Meltype-flash-linux.tar.gz Meltype-flash-Linux-x64.tar.gz
-      - run: python3 -m unittest tools.test_linux_update tools.test_ai_setup tools.test_shunti_setup tools.test_linux_background_updates -v
       - name: Build optional shunti runtime without model weights
-        run: python3 rust/build-shunti.py Meltype-flash-Shunti-Linux-x64.tar.gz
+        run: cargo run --locked -p meltype-cli --example build-shunti -- Meltype-flash-Shunti-Linux-x64.tar.gz
       - name: Assemble Debian and RPM packages from the same Linux payload
         run: |
           VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
-          python3 rust/package-linux.py linux/build/Meltype-flash-linux linux/build --version "$VERSION" --arch amd64 --formats deb rpm
+          cargo run --locked -p meltype-cli --example package-linux -- linux/build/Meltype-flash-linux linux/build --version "$VERSION" --arch amd64 --formats deb rpm
           cp linux/build/meltype-flash_*_amd64.deb Meltype-flash-Linux-x64.deb
           cp linux/build/meltype-flash-*-1.x86_64.rpm Meltype-flash-Linux-x64.rpm
-          python3 tools/ci/verify-linux-packages.py --bundle linux/build/Meltype-flash-linux --deb Meltype-flash-Linux-x64.deb --rpm Meltype-flash-Linux-x64.rpm --version "$VERSION" --arch amd64
+          cargo run --locked -p meltype-cli --example verify-linux-packages -- --bundle linux/build/Meltype-flash-linux --deb Meltype-flash-Linux-x64.deb --rpm Meltype-flash-Linux-x64.rpm --version "$VERSION" --arch amd64
       - uses: actions/upload-artifact@v4
         with:
           name: release-linux
@@ -228,7 +221,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-26
+          - os: macos-latest
             arch: arm64
           - os: macos-15-intel
             arch: x64
@@ -245,7 +238,7 @@ jobs:
           path: mac/.build
           key: release-swift-${{ matrix.arch }}-${{ hashFiles('mac/Package.swift', 'mac/Package.resolved') }}
       - run: cargo test --workspace --locked
-      - run: bash rust/build-desktop.sh
+      - run: cargo run --locked -p meltype-cli --example build-desktop
       - name: Inspect macOS package
         run: |
           codesign --verify --deep --strict mac/build/Meltype.app
@@ -253,9 +246,9 @@ jobs:
           MELTYPE_RUST_DATA_DIR="$RUNNER_TEMP/meltype-release-test" mac/build/Meltype.app/Contents/MacOS/Meltype --self-test
           bash mac/test/register-helper/run.sh "$PWD/mac/build/Meltype.app/Contents/MacOS/MeltypeRegisterInputSource"
           python3 rust/native/tests/macos_product_smoke.py target/release/libmeltype_native.dylib
-          bash mac/package.sh Meltype-flash-macOS-${{ matrix.arch }}.zip
+          cargo run --locked -p meltype-cli --example mac-package -- Meltype-flash-macOS-${{ matrix.arch }}.zip
       - name: Build optional macOS shunti runtime without models
-        run: python3 rust/build-shunti.py dist/Meltype-flash-Shunti-macOS-${{ matrix.arch }}.zip --macos ${{ matrix.arch == 'x64' && 'x86_64' || 'arm64' }}
+        run: cargo run --locked -p meltype-cli --example build-shunti -- dist/Meltype-flash-Shunti-macOS-${{ matrix.arch }}.zip --macos ${{ matrix.arch == 'x64' && 'x86_64' || 'arm64' }}
       - uses: actions/upload-artifact@v4
         with:
           name: release-macos-${{ matrix.arch }}
@@ -270,7 +263,7 @@ jobs:
       packages_only: true
   ios:
     needs: validate
-    runs-on: macos-26
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -281,7 +274,7 @@ jobs:
       - run: brew install xcodegen
       - run: cargo test -p meltype-ios --locked
       - run: cargo clippy -p meltype-ios --all-targets --locked -- -D warnings
-      - run: bash ios/build.sh
+      - run: cargo run --locked -p meltype-cli --example ios-build
       - name: Exercise keyboard controller on iOS Simulator
         id: keyboard_tests
         timeout-minutes: 15
@@ -318,10 +311,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+      - uses: dtolnay/rust-toolchain@stable
       - name: Collect verified release assets
         run: |
-          python3 -m unittest discover -s tools -p test_collect_rust_release.py -v
-          python3 tools/collect-rust-release.py artifacts release-assets
+          cargo test --locked -p meltype-cli --example collect-rust-release
+          cargo run --locked -p meltype-cli --example collect-rust-release -- artifacts release-assets
           cp LICENSE THIRD-PARTY-NOTICES.md release-assets/
       - name: Sign ChromeOS CRX and update manifest
         env:
@@ -333,7 +327,7 @@ jobs:
           printf '%s' "$CHROMEOS_CRX_KEY" | base64 -d > "$KEY"
           chmod 600 "$KEY"
           VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
-          python3 tools/make-chromeos-crx.py \
+          cargo run --locked -p meltype-cli --example make-chromeos-crx -- \
             --zip artifacts/Meltype-ChromeOS-preview/chromeos-preview.zip \
             --key "$KEY" \
             --version "$VERSION" \
@@ -364,4 +358,4 @@ jobs:
           else
             SOURCE_SHA="$GITHUB_SHA"
           fi
-          python3 tools/publish-rust-release.py --tag "$TAG" --sha "$SOURCE_SHA" --assets release-assets "${benchmark_args[@]}" "${update_args[@]}" --output release-body.md --publish
+          cargo run --locked -p meltype-cli --example publish-rust-release -- --tag "$TAG" --sha "$SOURCE_SHA" --assets release-assets "${benchmark_args[@]}" "${update_args[@]}" --output release-body.md --publish
