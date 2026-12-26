@@ -109,6 +109,12 @@ def main(library):
             assert value["selectionExpect"] == "橋"
             assert value["view"]["text"] == "橋"
             assert key(27)["commits"][0]["text"] == "橋"
+            # 変換エンジンが答えないローマ字の再変換は、かなのままにする。
+            # 辞書の部分一致で にほんご → に本ご と崩してはいけない。
+            value = result(api.meltype_reconvert_selection(handle,b"nihongo",None))
+            assert value["selectionExpect"] == "nihongo"
+            assert value["view"]["text"] == "にほんご", value
+            assert key(27)["commits"][0]["text"] == "nihongo"
             for letter in "hashi":
                 key(scalar=ord(letter))
             value = key(32,32,1)

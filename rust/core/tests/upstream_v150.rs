@@ -251,7 +251,9 @@ fn v150_today_has_eight_digits_and_slash_dates_pick_the_upcoming_year() {
         .unwrap();
     assert_eq!(
         time::candidates("きょう", now, "Asia/Tokyo")
-            .last()
+            .iter()
+            .rev()
+            .nth(1)
             .map(String::as_str),
         Some("20261009")
     );
@@ -266,7 +268,8 @@ fn v150_today_has_eight_digits_and_slash_dates_pick_the_upcoming_year() {
             "10月20日(火)",
             "2026/10/20",
             "2026/10/20(火)",
-            "2026年10月20日"
+            "2026年10月20日",
+            "2026年10月20日(赤口)"
         ]
     );
     assert_eq!(

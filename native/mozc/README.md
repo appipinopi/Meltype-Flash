@@ -13,7 +13,7 @@ Meltype の変換エンジン「Mozc」(設定の「変換エンジン」が 両
 | `BUILD.fragment` | Mozc の `src/converter/BUILD.bazel` に足す Bazel の定義 |
 | `MOZC_COMMIT` | ビルドする Mozc の commit (動作を確かめた版に固定) |
 | `Build-MozcHelper.ps1` | Mozc を取得してヘルパーをビルドし、`bin\` にライセンスと一緒に置く |
-| `build-mozc-helper.sh` | 同じことを Linux で行う (`bin/linux/` に置く) |
+| `rust/cli/examples/build-mozc-helper.rs` | 同じことを Linux で行う (`bin/linux/` に置く)。`cargo run --locked -p meltype-cli --example build-mozc-helper` |
 | `merge-ut-dictionary.py` | Mozc-UT の辞書 (`mozcdic-ut.txt`) を Mozc の辞書に統合する (下の「Mozc-UT の辞書を使う」) |
 | `tests/` | `merge-ut-dictionary.py` のテスト。本物の Mozc も UT の辞書も要らない |
 | `bin\` | ビルドしたヘルパー (Git には入れない)。`Build-Package.ps1` / `Install-Meltype.ps1` が `app\mozc\` に同梱する |
@@ -41,7 +41,7 @@ Windows と Linux で同じ環境変数です。
 
 ```bash
 # Linux
-MELTYPE_UT_DICTIONARY=~/mozcdic-ut.txt native/mozc/build-mozc-helper.sh
+MELTYPE_UT_DICTIONARY=~/mozcdic-ut.txt cargo run --locked -p meltype-cli --example build-mozc-helper
 ```
 
 ```powershell

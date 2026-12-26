@@ -688,32 +688,14 @@ unsafe extern "C" fn disconnected(_bus: Obj, loop_: Obj) {
 
 pub fn run(layout: &std::ffi::CStr) -> Result<(), String> {
     // Also check on IME service startup when there is no user systemd session.
-    // The worker reads AutoUpdate, serializes checks, and limits them to daily.
+    // The settings app reads AutoUpdate, serializes checks, and limits them to daily.
     let root = meltype_core::storage::Store::default_directory();
-    let worker = root.join("background-updates.py");
-    let normal_profile = std::env::var_os("MELTYPE_FLASH_DATA_DIR").is_none()
-        && std::env::var_os("MELTYPE_RUST_DATA_DIR").is_none();
-    if (!worker.is_file() || !root.join("update-linux.py").is_file())
-        && normal_profile
-        && meltype_core::storage::Store::new(&root)
-            .settings()
-            .is_ok_and(|settings| settings.boolean("AutoUpdate"))
-    {
-        let _ = meltype_core::storage::atomic_write(
-            &worker,
-            include_bytes!("../../../linux-background-updates.py"),
-        );
-        let _ = meltype_core::storage::atomic_write(
-            &root.join("update-linux.py"),
-            include_bytes!("../../../update-linux.py"),
-        );
-    }
-    if worker.is_file() {
-        if let Ok(exe) = std::env::current_exe() {
+    if let Ok(exe) = std::env::current_exe() {
+        let settings = exe.with_file_name("meltype-flash");
+        if settings.is_file() {
             if let Some(directory) = exe.parent() {
-                if let Ok(mut child) = std::process::Command::new("python3")
-                    .arg(worker)
-                    .arg("run")
+                if let Ok(mut child) = std::process::Command::new(settings)
+                    .arg("--background-update-run")
                     .arg(&root)
                     .arg(directory)
                     .arg(env!("CARGO_PKG_VERSION"))
@@ -761,26 +743,13 @@ pub fn run(layout: &std::ffi::CStr) -> Result<(), String> {
             0,
         );
         if let Ok(exe) = std::env::current_exe() {
-            let candidate_paths = [
-                std::env::var_os("MELTYPE_MOZC_HELPER").map(std::path::PathBuf::from),
-                Some(exe.with_file_name("mozc").join("meltype_mozc_helper")),
-                Some(std::path::PathBuf::from(
-                    "/usr/libexec/meltype-rust/ibus/mozc/meltype_mozc_helper",
-                )),
-                Some(std::path::PathBuf::from(
-                    "/usr/share/meltype-flash/mozc/meltype_mozc_helper",
-                )),
-                std::env::var_os("HOME").map(|h| {
-                    std::path::PathBuf::from(h)
-                        .join(".local/share/Meltype-flash/mozc/meltype_mozc_helper")
-                }),
-            ];
-            for candidate in candidate_paths.into_iter().flatten() {
-                if candidate.is_file() {
-                    if let Ok(path) = CString::new(candidate.to_string_lossy().as_ref()) {
-                        if native::meltype_init_mozc(path.as_ptr(), ptr::null()) != 0 {
-                            break;
-                        }
+            let helper = std::env::var_os("MELTYPE_MOZC_HELPER")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| exe.with_file_name("mozc").join("meltype_mozc_helper"));
+            if helper.is_file() {
+                if let Ok(path) = CString::new(helper.to_string_lossy().as_ref()) {
+                    if native::meltype_init_mozc(path.as_ptr(), ptr::null()) == 0 {
+                        eprintln!("Meltype: Mozcを起動できませんでした。");
                     }
                 }
             }

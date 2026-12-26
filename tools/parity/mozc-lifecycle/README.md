@@ -240,6 +240,8 @@ python rust/native/tests/prediction_keys_smoke.py target/release/meltype_native.
 
 このホストはTranslationDictionaryを接続しないため、native比較側もTranslationCandidatesをOFFにします。その他の候補源を含む全設定の比較ではありません。`rust/core/tests/data/upstream-misspelling-keys.json` が元版の採取結果とソースハッシュを保持し、非変換の75列をCore、全104列の編集・表示・誤字案内・変換中の候補一覧をnative ABIで検査します。`mozc_learning_reference.py` の13番目の引数に再採取したJSONLを渡すと全行を照合できます。
 
+2026-12-21: 本家追従で英単語のカタカナ表記辞書（katakana-spellings.txt、#2044）を取り込んだため、meeting 文節の候補末尾に「ミーティング」が付く5応答（Balanced の convert-tab／convert-tab-escape／tab-twice）の期待値を現在のRustの応答に合わせて更新した。凍結した元版にはこの辞書が無いため、`mozc_learning_reference.py` の再採取照合ではこの5応答の候補末尾（notes 末尾の null と対）だけを取り除いて比べる。ほかの応答は元版から採取した期待値のままである。
+
 ```
 dotnet run --project tools/parity/mozc-lifecycle/MozcLifecycle.csproj "-p:CoreProject=$frozenCore" -- --misspelling-keys tools/parity/mozc-lifecycle/misspelling-key-cases.json
 python rust/native/tests/number_keys_smoke.py target/release/meltype_native.dll rust/core/tests/data/upstream-misspelling-keys.json

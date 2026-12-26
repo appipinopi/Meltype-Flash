@@ -59,7 +59,6 @@ pub(super) fn split(text: &[u16], maximum: usize) -> Vec<&[u16]> {
 pub(super) struct System {
     language: Option<IFELanguage>,
     unavailable: bool,
-    cache: std::collections::HashMap<Vec<u16>, Vec<u16>>,
 }
 impl System {
     fn open(&mut self) -> Option<&IFELanguage> {
@@ -68,13 +67,6 @@ impl System {
                 CLSIDFromProgID(w!("MSIME.Japan")).and_then(|clsid| {
                     let language: IFELanguage = CoCreateInstance(&clsid, None, CLSCTX_ALL)?;
                     language.Open()?;
-                    // Pre-warm internal COM dictionary structures immediately upon initialization
-                    // to eliminate the 80ms~90ms cold-start latency penalty on the user's first keystroke.
-                    let warm_input = BSTR::from_wide(&[0x3042]).ok(); // 'あ'
-                    if let Some(warm_in) = warm_input {
-                        let mut warm_out = BSTR::new();
-                        let _ = language.GetConversion(&warm_in, 1, -1, &mut warm_out);
-                    }
                     Ok(language)
                 })
             };
@@ -92,9 +84,6 @@ impl System {
         if reading.is_empty() {
             return None;
         }
-        if let Some(cached) = self.cache.get(reading) {
-            return Some(cached.clone());
-        }
         if reading.len() > MAX_INPUT {
             return Some(
                 split(reading, MAX_INPUT)
@@ -103,17 +92,14 @@ impl System {
                     .collect(),
             );
         }
-
-        let reading_str = String::from_utf16_lossy(reading);
-        let normalized =
-            meltype_core::dictionary::Dictionary::bundled().convert_smart(&reading_str);
-        let result: Vec<u16> = normalized.encode_utf16().collect();
-        if self.cache.len() < 16384 {
-            self.cache.insert(reading.to_vec(), result.clone());
+        let language = self.open()?;
+        let input = BSTR::from_wide(reading).ok()?;
+        let mut output = BSTR::new();
+        unsafe {
+            language.GetConversion(&input, 1, -1, &mut output).ok()?;
         }
-        Some(result)
+        (!output.is_empty()).then(|| output.as_wide().to_vec())
     }
-
     pub(super) fn clauses(&mut self, reading: &[u16], context: &[u16]) -> Option<Vec<Segment>> {
         if reading.is_empty() {
             return None;

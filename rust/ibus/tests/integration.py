@@ -67,13 +67,12 @@ class EngineTests(unittest.TestCase):
             bundle = cls.root / "bundle"
             bundle.mkdir()
             shutil.copy2(cls.executable, bundle / "meltype-ibus")
+            # 導入は配布フォルダーの meltype-flash --ibus-install が行う。
+            shutil.copy2(cls.executable.with_name("meltype-flash"), bundle / "meltype-flash")
             shutil.copy2(Path(__file__).resolve().parents[3] / "linux/icon.png", bundle / "icon.png")
-            for name in ["meltype-flash", "meltype-rs"]:
-                (bundle / name).write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-            script = Path(__file__).resolve().parents[1] / "install.sh"
-            shutil.copy2(script, bundle / "install.sh")
+            (bundle / "meltype-rs").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             prefix = cls.root / "日本語 & installed' path"
-            subprocess.run(["bash", str(bundle / "install.sh"), "--system", "--prefix", str(prefix)], check=True, capture_output=True)
+            subprocess.run([str(bundle / "meltype-flash"), "--ibus-install", "--system", "--prefix", str(prefix)], check=True, capture_output=True)
             components = prefix / "share/ibus/component"
         components.mkdir(parents=True, exist_ok=True)
         os.environ["IBUS_COMPONENT_PATH"] = str(components)

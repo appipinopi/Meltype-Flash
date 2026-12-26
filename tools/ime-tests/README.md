@@ -48,7 +48,7 @@ Linux上に、[CIの実IMEジョブ](../../.github/workflows/ime-tests.yml)と�
 
 ```bash
 # 1. 製品をビルドする(リポジトリのルートで実行)
-native/mozc/build-mozc-helper.sh
+cargo run --locked -p meltype-cli --example build-mozc-helper
 linux/build.sh
 
 # 2. テストを実行する

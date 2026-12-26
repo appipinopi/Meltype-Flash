@@ -151,12 +151,12 @@ iOSはパスワード欄などで標準キーボードへ切り替えます。�
 MacにXcode、Rust、XcodeGenを用意し、リポジトリのルートから実行します。
 
 ```sh
-bash ios/build.sh
+cargo run --locked -p meltype-cli --example ios-build
 ```
 
 Apple SiliconのSimulator向けZIPと未署名の実機向けアプリを作ります。
 IPAの作成時にアイコン用アセット、キーボード拡張、拡張のエントリーポイント、Bundle Identifier、本体と拡張のバージョン一致を検査します。
-アイコンは既存のFlashマークを使っています。原本を更新した場合はPillowを用意して `python3 ios/make-assets.py` を実行し、生成された `ios/Assets.xcassets` も保存してください。通常のビルドは保存済みアセットを使います。
+アイコンは既存のFlashマークを使っています。原本を更新した場合は `cargo run --locked -p meltype-cli --example ios-make-assets` を実行し、生成された `ios/Assets.xcassets` も保存してください。通常のビルドは保存済みアセットを使います。
 実機用は `ios/MeltypeFlash.xcodeproj` をXcodeで開き、アプリ本体とキーボード拡張の両方へ自分の開発チームと固有のBundle Identifierを指定して署名します。
 TestFlight / App Store配布には配布署名とプロビジョニングが必要です。このリポジトリから署名済みIPAやApp Store公開は行っていません。
 Rust ABIの入力・確定・長文・セッション分離と、Xcodeのビルド検証を行います。実機のメモリー使用量や各アプリとの相性は別途確認が必要です。

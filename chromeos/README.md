@@ -141,16 +141,16 @@ OS・拡張機能の版・サイト・入力手順を [Issues](https://github.co
 <a id="開発者向け"></a>
 <h2><img src="../assets/branding/readme/chromeos/headings/9f8c2f09ae3c.svg" alt="開発者向け" width="1000"></h2>
 
-Rustと `wasm-bindgen-cli`、Pythonが必要です。リポジトリのルートから実行します。
-通常のビルドでは、同梱済みのMozc辞書を展開するため辞書のダウンロードは不要です。辞書を更新する開発者は、固定版を確認して `python chromeos/build.py --refresh-dictionary` を実行してください。
+Rustと `wasm-bindgen-cli`、Node.js、Emscriptenが必要です（辞書の再生成には `curl` も使います）。リポジトリのルートから実行します。
+通常のビルドでは、同梱済みのMozc辞書を展開するため辞書のダウンロードは不要です。辞書を更新する開発者は、固定版を確認して `cargo run --locked -p meltype-cli --example chromeos-build -- --refresh-dictionary` を実行してください。
 
 ```sh
-python chromeos/build.py
+cargo run --locked -p meltype-cli --example chromeos-build
 ```
 
 `dist/chromeos-preview` と同名ZIPを作ります。別のwasm-bindgen実行ファイルは `--wasm-bindgen`、出力先は `--out` で指定します。`CARGO_TARGET_DIR` も尊重します。
 実WASMでの変換・候補・学習復元、模擬IME APIでの順序・UTF-16位置・競合・エラーを検査します。
-模擬APIでの成功とChromeOS実機での成功は別です。[移行記録](../rust/MIGRATION.md) と [ビルドスクリプト](build.py) も参照してください。
+模擬APIでの成功とChromeOS実機での成功は別です。[移行記録](../rust/MIGRATION.md) と [ビルドスクリプト](../rust/cli/examples/chromeos-build.rs) も参照してください。
 パッケージ内の `pkg/MOZC-DICTIONARY-NOTICES.txt` に、辞書の出典・固定commit・取得ファイルのSHA256・ライセンス本文を含めています。
 
 <a id="ライセンス"></a>

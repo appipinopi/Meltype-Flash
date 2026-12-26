@@ -1,40 +1,43 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Read-only Inspect and malformed package tests. Never registers an IME.
+# Copyright (C) 2026 appipinopi
+# 実物の meltype-flash.exe --manage-windows で Inspect と WhatIf、改竄した
+# 配布の拒否を確かめる。IME の登録はしない。ロック・状態・寿命の単体検査は
+# rust/settings-app/src/windows_manage.rs の Rust テストにある。
+[CmdletBinding()]
+param([string]$Binary = '')
 $ErrorActionPreference = 'Stop'
+if (-not $Binary) {
+    $repo = Split-Path $PSScriptRoot
+    $candidates = @(
+        (Join-Path $repo 'target/release/meltype-flash.exe'),
+        (Join-Path $repo 'target/x86_64-pc-windows-msvc/release/meltype-flash.exe'),
+        (Join-Path $repo 'target/debug/meltype-flash.exe')
+    ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+    if (-not $candidates) { throw 'meltype-flash.exe not found; build it or pass -Binary.' }
+    # 古いビルドを掴まないよう、一番新しいものを使う。
+    $Binary = ($candidates | Sort-Object { (Get-Item -LiteralPath $_).LastWriteTime } -Descending | Select-Object -First 1)
+}
+$Binary = (Resolve-Path -LiteralPath $Binary).Path
+function Invoke-Manager([string[]]$Arguments) {
+    $stdoutPath = Join-Path ([IO.Path]::GetTempPath()) ('meltype-manage-test-' + [Guid]::NewGuid().ToString('N') + '.out')
+    $stderrPath = Join-Path ([IO.Path]::GetTempPath()) ('meltype-manage-test-' + [Guid]::NewGuid().ToString('N') + '.err')
+    try {
+        # GUI サブシステムのため Start-Process -Wait で終了を待ち、出力を受け取る。
+        $process = Start-Process -FilePath $Binary -ArgumentList $Arguments -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+        $output = ''
+        foreach ($path in @($stdoutPath, $stderrPath)) {
+            if (Test-Path -LiteralPath $path) { $output += (Get-Content -LiteralPath $path -Raw -Encoding UTF8) }
+        }
+        return @{ ExitCode = $process.ExitCode; Output = $output }
+    } finally {
+        Remove-Item -LiteralPath $stdoutPath, $stderrPath -Force -ErrorAction SilentlyContinue
+    }
+}
 $fixture = Join-Path ([IO.Path]::GetTempPath()) ('meltype-package-test-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $fixture | Out-Null
-$managerSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Manage-Windows.ps1') -Raw
-$tokens = $null; $parseErrors = $null
-$managerAst = [Management.Automation.Language.Parser]::ParseInput($managerSource, [ref]$tokens, [ref]$parseErrors)
-if ($parseErrors.Count) { throw $parseErrors[0] }
-foreach ($name in @('Enter-InstallLock', 'Write-InstallState')) {
-    $definition = $managerAst.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name}, $true)[0]
-    . ([scriptblock]::Create($definition.Extent.Text))
-}
-$statePath = Join-Path $fixture 'installed.json'
-$firstLock = Enter-InstallLock $fixture
-try {
-    $rejected = $false
-    try { $unexpected = Enter-InstallLock $fixture; $unexpected.Dispose() }
-    catch { if ($_.Exception.Message -notlike '*Another installation or update*') { throw }; $rejected = $true }
-    if (-not $rejected) { throw 'Concurrent installation was allowed' }
-    Write-InstallState $statePath @{package='previous'}
-    $reader = [IO.File]::Open($statePath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
-    try {
-        $rejected = $false
-        try { Write-InstallState $statePath @{package='replacement'} } catch { $rejected = $true }
-        if (-not $rejected) { throw 'Locked state replacement should fail' }
-        if ((Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json).package -ne 'previous') { throw 'Failed replacement lost previous state' }
-    } finally { $reader.Dispose() }
-    Write-InstallState $statePath @{package='replacement'}
-    if ((Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json).package -ne 'replacement') { throw 'State replacement failed' }
-    if (@(Get-ChildItem -LiteralPath $fixture -Filter '*.tmp').Count) { throw 'State temporary files leaked' }
-} finally { $firstLock.Dispose() }
-$nextLock = Enter-InstallLock $fixture
-$nextLock.Dispose()
 $manifest = @{}
 foreach ($name in @('meltype-flash.exe','meltype-rs.exe','tip/x64/MeltypeTip.dll','tip/x86/MeltypeTip.dll',
-    'tip/x64/meltype-tip-worker.exe','tip/x86/meltype-tip-worker.exe','Manage-Windows.ps1','Start-Portable.ps1')) {
+    'tip/x64/meltype-tip-worker.exe','tip/x86/meltype-tip-worker.exe')) {
     $path = Join-Path $fixture $name
     New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
     [IO.File]::WriteAllText($path, 'controlled fixture: '+$name)
@@ -42,28 +45,30 @@ foreach ($name in @('meltype-flash.exe','meltype-rs.exe','tip/x64/MeltypeTip.dll
         $identityBytes = [IO.File]::ReadAllBytes($path) + ([Guid]'C540BAF6-88B1-5B30-B524-2C8702B034FC').ToByteArray() + ([Guid]'6D01DE9C-8AB3-5CFC-A5C6-10893CDF8762').ToByteArray()
         [IO.File]::WriteAllBytes($path, [byte[]]$identityBytes)
     }
-    $manifest[$name] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+    $manifest[$name] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 $manifestPath = Join-Path $fixture 'SHA256SUMS.json'
 $manifest | ConvertTo-Json | Set-Content -LiteralPath $manifestPath -Encoding UTF8
-& (Join-Path $PSScriptRoot 'Manage-Windows.ps1') -Action Inspect -Package $fixture
-& (Join-Path $PSScriptRoot 'Manage-Windows.ps1') -Action Install -Package $fixture -ReplaceExisting -WhatIf
+$result = Invoke-Manager @('--manage-windows','Inspect','--package',('"' + $fixture + '"'))
+if ($result.ExitCode -ne 0 -or $result.Output -notlike '*Package hashes verified*') {
+    throw "Inspect failed: $($result.ExitCode) $($result.Output)"
+}
+$result = Invoke-Manager @('--manage-windows','Install','--package',('"' + $fixture + '"'),'--replace-existing','--what-if')
+if ($result.ExitCode -ne 0 -or $result.Output -notlike '*What if:*') {
+    throw "Install --what-if failed: $($result.ExitCode) $($result.Output)"
+}
 function Expect-Rejection([string]$Pattern) {
-    $rejected = $false
-    try { & (Join-Path $PSScriptRoot 'Manage-Windows.ps1') -Action Inspect -Package $fixture }
-    catch {
-        if ($_.Exception.Message -notlike $Pattern) { throw }
-        $rejected = $true
-    }
-    if (-not $rejected) { throw "Expected rejection: $Pattern" }
+    $result = Invoke-Manager @('--manage-windows','Inspect','--package',('"' + $fixture + '"'))
+    if ($result.ExitCode -eq 0) { throw "Expected rejection: $Pattern" }
+    if ($result.Output -notlike $Pattern) { throw "Expected '$Pattern', got: $($result.Output)" }
 }
 [IO.File]::WriteAllText((Join-Path $fixture 'meltype-rs.exe'), 'tampered')
 Expect-Rejection '*SHA256 mismatch*'
 $manifest.Remove('meltype-rs.exe')
 $manifest | ConvertTo-Json | Set-Content -LiteralPath $manifestPath -Encoding UTF8
 Expect-Rejection '*Missing manifest entry*'
-$manifest['meltype-rs.exe'] = (Get-FileHash -LiteralPath (Join-Path $fixture 'meltype-rs.exe') -Algorithm SHA256).Hash
+$manifest['meltype-rs.exe'] = (Get-FileHash -LiteralPath (Join-Path $fixture 'meltype-rs.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
 $manifest['../outside.txt'] = 'bad'
 $manifest | ConvertTo-Json | Set-Content -LiteralPath $manifestPath -Encoding UTF8
 Expect-Rejection '*Path leaves root*'
-Write-Host "PASS: valid hashes, tampering, missing required files, traversal. Fixture: $fixture"
+Write-Host "PASS: valid hashes, WhatIf, tampering, missing required files, traversal. Binary: $Binary Fixture: $fixture"

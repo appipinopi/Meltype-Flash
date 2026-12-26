@@ -506,9 +506,9 @@ public final class NativeAndroidTest {
             assertEquals(4,root.getChildCount());assertEquals(LinearLayout.VERTICAL,root.getOrientation());
             int padding=(int)(16*frame.getResources().getDisplayMetrics().density);assertEquals(padding,root.getPaddingLeft());assertEquals(padding,root.getPaddingBottom());
             assertEquals("Meltype-FLASH 設定",((TextView)root.getChildAt(0)).getText().toString());assertSame(frame.status,root.getChildAt(1));assertSame(frame.body,root.getChildAt(3));
-            Spinner navigation=(Spinner)root.getChildAt(2);assertEquals(6,navigation.getAdapter().getCount());
-            String[] labels={"入力設定","ユーザー辞書","定型文","学習","プロファイル","バックアップ・診断"};
-            for(int page=0;page<6;page++) {
+            Spinner navigation=(Spinner)root.getChildAt(2);assertEquals(7,navigation.getAdapter().getCount());
+            String[] labels={"入力設定","ユーザー辞書","定型文","学習","プロファイル","バックアップ・診断","プラグイン"};
+            for(int page=0;page<7;page++) {
                 assertEquals(labels[page],navigation.getAdapter().getItem(page));
                 navigation.getOnItemSelectedListener().onItemSelected(navigation,null,page,page);
                 assertEquals(page,frame.selected);assertTrue(frame.body.getChildCount()>0);
@@ -587,7 +587,7 @@ public final class NativeAndroidTest {
     @Test public void settingsWidgetsDispatchRustPagesAndPersistEdits() throws Throwable {ui(()->{
         try(Profile profile=new Profile()) {
             SettingsHarness settings=new SettingsHarness(profile.session);
-            for(int page=0;page<6;page++){settings.show(page);assertTrue(settings.body.getChildCount()>0);}
+            for(int page=0;page<7;page++){settings.show(page);assertTrue(settings.body.getChildCount()>0);}
             settings.show(0);int toggles=0;
             settings.body.measure(View.MeasureSpec.makeMeasureSpec(1080,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
             settings.body.layout(0,0,settings.body.getMeasuredWidth(),settings.body.getMeasuredHeight());
@@ -598,7 +598,7 @@ public final class NativeAndroidTest {
             for(int i=0;i<settings.body.getChildCount();i++)if(settings.body.getChildAt(i) instanceof Switch toggle) {
                 toggles++;if("予測候補".contentEquals(toggle.getText())){toggle.setChecked(true);toggle.performClick();assertFalse("framework switch toggled off",toggle.isChecked());}
             }
-            assertEquals(13,toggles);assertFalse(new JSONObject(Native.control(profile.session,"{\"op\":\"settings_get\"}")).getBoolean("PredictiveCandidates"));
+            assertEquals(14,toggles);assertFalse(new JSONObject(Native.control(profile.session,"{\"op\":\"settings_get\"}")).getBoolean("PredictiveCandidates"));
             settings.field("定型文の開始記号").setText(";");settings.press("開始記号を保存");
             assertEquals(";",new JSONObject(Native.control(profile.session,"{\"op\":\"settings_get\"}")).getString("SnippetMark"));
             settings.show(1);settings.field("読み（ひらがな）").setText("めるたいぷ");settings.field("単語").setText("Meltype😀");settings.press("登録");
